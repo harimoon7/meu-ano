@@ -142,17 +142,17 @@ const KIND = {
 function useMonthExtras(from, to) {
   const [ss] = useRows('study_sessions', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
   const [rl] = useRows('reading_logs', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
-  const [ep] = useRows('media_episodes', { gte: { watched_on: from }, lte: { watched_on: to }, order: 'watched_on', asc: true });
+  const [ep] = useRows('watch_logs', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
   const [subjects] = useRows('subjects', { select: 'id,name,color', order: 'name', asc: true });
   const [books] = useRows('books', { select: 'id,title', order: 'title', asc: true });
   const [media] = useRows('media', { select: 'id,title', order: 'title', asc: true });
   const by = (rows, col) => { const m = {}; (rows || []).forEach((r) => { (m[r[col]] ||= []).push(r); }); return m; };
   const idx = (rows) => Object.fromEntries((rows || []).map((r) => [r.id, r]));
-  return { study: by(ss, 'day'), read: by(rl, 'day'), eps: by(ep, 'watched_on'), subj: idx(subjects), book: idx(books), med: idx(media) };
+  return { study: by(ss, 'day'), read: by(rl, 'day'), eps: by(ep, 'day'), subj: idx(subjects), book: idx(books), med: idx(media) };
 }
 
 /** Lista do que aconteceu num dia, cada item com ícone e cor da área. */
-function itemsOf(k, D, X) {
+function itemsOf(k, D, X, locked) {
   const out = [];
   D.habits.forEach((h) => {
     if (D.hv(h, k) < 1) return;
@@ -161,7 +161,7 @@ function itemsOf(k, D, X) {
   });
   const d = D.day(k);
   if (d.mood) out.push({ key: 'm', icon: 'smile', color: MOODC[d.mood], group: 'humor', title: `Humor: ${MOODS[d.mood]}`, sub: d.note || 'Sem frase do dia' });
-  if (d.journal || d.gratitude || d.learned) out.push({ key: 'j', icon: 'pen', color: KIND.diario.color, group: 'diario', title: 'Escreveu no diário', sub: (d.journal || d.gratitude || d.learned).slice(0, 90) });
+  if (d.journal || d.gratitude || d.learned) out.push({ key: 'j', icon: 'pen', color: KIND.diario.color, group: 'diario', title: 'Escreveu no diário', sub: locked ? 'Protegido com senha' : (d.journal || d.gratitude || d.learned).slice(0, 90) });
   const td = D.todosOf(k);
   if (td.length) out.push({ key: 't', icon: 'check', color: KIND.tarefas.color, group: 'tarefas', title: `${td.filter((t) => t.done).length} de ${td.length} tarefas`, sub: td.map((t) => t.title).join(', ').slice(0, 90) });
   const st = X.study[k] || [];
@@ -179,17 +179,20 @@ function itemsOf(k, D, X) {
   const ep = X.eps[k] || [];
   if (ep.length) {
     const names = [...new Set(ep.map((e) => X.med[e.media_id]?.title).filter(Boolean))];
-    out.push({ key: 'e', icon: 'film', color: KIND.tela.color, group: 'tela', title: ep.length === 1 ? 'Viu 1 episódio' : `Viu ${ep.length} episódios`, sub: names.join(', ') });
+    const n = ep.reduce((a, e) => a + e.episodes, 0), min = ep.reduce((a, e) => a + e.minutes, 0);
+    if (n > 0) out.push({ key: 'e', icon: 'film', color: KIND.tela.color, group: 'tela', title: `Assistiu ${hm(min)}`, sub: `${n} ${n === 1 ? 'episódio/filme' : 'episódios/filmes'} · ${names.join(', ')}` });
   }
   return out;
 }
 
 function CalendarCard({ cm, setCm, sel, pick, D }) {
+  const { profile } = useApp();
+  const locked = !!profile?.diary_lock;
   const from = `${cm}-01`, to = monthEnd(cm);
   const X = useMonthExtras(from < sel ? from : sel, to > sel ? to : sel);
   const first = (parse(from).getDay() + 6) % 7; // semana começa na segunda
   const dows = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
-  const selItems = itemsOf(sel, D, X);
+  const selItems = itemsOf(sel, D, X, locked);
   const usedAreas = [...new Set(D.habits.map((h) => h.area).filter(Boolean))];
 
   return (
@@ -204,7 +207,7 @@ function CalendarCard({ cm, setCm, sel, pick, D }) {
         <div className="cal2">
           {Array.from({ length: first }, (_, i) => <span key={'e' + i} />)}
           {Array.from({ length: daysInMonth(cm) }, (_, i) => {
-            const k = `${cm}-${pad(i + 1)}`, m = D.day(k).mood, items = itemsOf(k, D, X);
+            const k = `${cm}-${pad(i + 1)}`, m = D.day(k).mood, items = itemsOf(k, D, X, locked);
             const icons = [], seen = new Set();
             items.forEach((it) => { const g = it.group; if (!seen.has(g)) { seen.add(g); icons.push(it); } });
             const text = D.day(k).note || items.filter((it) => it.group !== 'humor').map((it) => it.title).join(' · ');

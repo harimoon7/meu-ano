@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useApp, useRows } from '@/lib/hooks';
 import { hm, shortDate, signGlyph, signOf, SIGNS } from '@/lib/dates';
 import { removeFile } from '@/lib/storage';
+import { goalPct } from '@/lib/goals';
 import { AutoText, CharAvatar, ConfirmButton, Cover, Empty, Icon, Img, Lightbox, Seg, Sheet, UploadButton } from '@/components/ui';
 
 const PIN_TABLE = { book: 'books', media: 'media', character: 'media_characters', goal: 'goals', post: 'posts' };
@@ -132,7 +133,7 @@ function Pinned({ pins, onUnpin }) {
           const href = p.type === 'book' ? `/livros/${r.id}` : p.type === 'media' ? `/telas/${r.id}` : p.type === 'character' ? `/telas/${r.media_id}#personagens` : p.type === 'goal' ? '/metas' : null;
           const body = p.type === 'book' || p.type === 'media' ? <><Cover path={r.cover_path} title={r.title} /><b className="small">{r.title}</b></>
             : p.type === 'character' ? <><div style={{ padding: '10px 0' }}><CharAvatar c={r} size={96} /></div><b className="small">{r.name}</b></>
-            : p.type === 'goal' ? <div className="card" style={{ aspectRatio: '2/3', display: 'grid', alignContent: 'center', gap: 6, padding: 12, background: 'linear-gradient(160deg,#ffe0ea,#ece2ff)', color: '#4a2a3f' }}><Icon name="target" /><b>{r.title}</b><span className="small">{r.done ? 'Concluída!' : `${r.progress || 0}%`}</span></div>
+            : p.type === 'goal' ? <div className="card" style={{ aspectRatio: '2/3', display: 'grid', alignContent: 'center', gap: 6, padding: 12, background: 'linear-gradient(160deg,#ffe0ea,#ece2ff)', color: '#4a2a3f' }}><Icon name="target" /><b>{r.title}</b><span className="small">{r.done ? 'Concluída!' : `${Math.round(goalPct(r) * 100)}%`}</span></div>
             : <div className="card" style={{ aspectRatio: '2/3', overflow: 'hidden', padding: 12 }}>{r.images?.[0] && <Img path={r.images[0]} style={{ width: '100%', aspectRatio: 1, objectFit: 'cover', borderRadius: 12 }} />}<p className="small" style={{ marginTop: 6 }}>{(r.body || '').slice(0, 90)}</p></div>;
           return (
             <div key={p.type + p.id} style={{ display: 'grid', gap: 6, textAlign: 'center' }}>

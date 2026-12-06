@@ -181,7 +181,7 @@ export function Seg({ value, onChange, options }) {
   return (
     <div className="seg scroll-x" role="tablist">
       {options.map(([v, l]) => (
-        <button key={v} role="tab" aria-selected={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>
+        <button key={v} type="button" role="tab" aria-selected={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>
       ))}
     </div>
   );

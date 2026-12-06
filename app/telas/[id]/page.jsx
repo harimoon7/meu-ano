@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useApp, useRows } from '@/lib/hooks';
-import { shortDate, today } from '@/lib/dates';
-import { KINDS, MSTATUS } from '@/lib/constants';
+import { fmt, shortDate, today } from '@/lib/dates';
+import { COUNTRIES, KIND_MIN, KINDS, MSTATUS, MSTATUS_COLOR, PRIORITY } from '@/lib/constants';
+import { addEpisodes, epMin, episodesOf, epSeen, epTotal, hours, isMovie, minutesOf, progressOf, startRewatch } from '@/lib/watch';
 import { removeFile } from '@/lib/storage';
 import { AutoText, CharAvatar, ConfirmButton, Cover, Empty, Icon, Img, Lightbox, Seg, Sheet, Stars, UploadButton } from '@/components/ui';
 
@@ -14,13 +15,14 @@ export default function Tela() {
   const { isPinned, togglePin } = useApp();
   const [rows, M] = useRows('media', { eq: { id } });
   const m = (rows || [])[0];
+  const [logs, L] = useRows('watch_logs', { eq: { media_id: id }, order: 'day' });
   const [tab, setTab] = useState('sobre');
-  useEffect(() => { const h = window.location.hash.slice(1); if (['sobre', 'episodios', 'personagens', 'imagens'].includes(h)) setTab(h); }, []);
+  useEffect(() => { const h = window.location.hash.slice(1); if (['sobre', 'episodios', 'personagens', 'imagens', 'historico'].includes(h)) setTab(h); }, []);
 
   if (!rows) return <p className="muted">Carregando…</p>;
   if (!m) return <p>Não encontrado. <Link href="/telas">Voltar</Link></p>;
   const up = (p) => M.update(m.id, p);
-  const tabs = [['sobre', 'Sobre'], ...(m.kind === 'filme' ? [] : [['episodios', 'Episódios']]), ['personagens', 'Personagens'], ['imagens', 'Imagens e cenários']];
+  const tabs = [['sobre', 'Sobre'], ...(m.kind === 'filme' ? [] : [['episodios', 'Episódios']]), ['personagens', 'Personagens'], ['imagens', 'Imagens e cenários'], ['historico', 'Histórico']];
 
   return (
     <div className="stack">
@@ -36,9 +38,12 @@ export default function Tela() {
             <select value={m.kind} onChange={(e) => up({ kind: e.target.value })} aria-label="Tipo">{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             <input type="number" inputMode="numeric" value={m.year || ''} onChange={(e) => up({ year: +e.target.value || null })} placeholder="Ano" aria-label="Ano" style={{ width: 100 }} />
           </div>
-          <AutoText value={m.platform} placeholder="Onde assiste" onSave={(platform) => up({ platform })} />
-          <Seg value={m.status} onChange={(status) => up({ status })} options={MSTATUS} />
-          <Stars value={m.rating} onChange={(rating) => up({ rating })} />
+          <div className="row nowrap">
+            <select value={m.status} onChange={(e) => setStatus(m, e.target.value, up)} aria-label="Situação" style={{ borderLeft: `6px solid ${MSTATUS_COLOR[m.status] || 'transparent'}` }}>{MSTATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            <select value={m.priority || ''} onChange={(e) => up({ priority: e.target.value || null })} aria-label="Prioridade" style={{ width: 150 }}><option value="">Prioridade</option>{PRIORITY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          </div>
+          <Progress m={m} M={M} L={L} />
+          <div className="row"><span className="muted small">Minha nota</span><Stars value={m.rating} onChange={(rating) => up({ rating })} /></div>
           <div className="row">
             <button className={'btn sm ' + (m.favorite ? '' : 'ghost')} onClick={() => up({ favorite: !m.favorite })}><Icon name="heart" size={16} fill={m.favorite} /> {m.favorite ? 'Favorito' : 'Favoritar'}</button>
             <button className="btn ghost sm" onClick={() => togglePin('media', m.id)}><Icon name="pin" size={16} /> {isPinned('media', m.id) ? 'Desafixar do perfil' : 'Fixar no perfil'}</button>
@@ -50,6 +55,21 @@ export default function Tela() {
 
       {tab === 'sobre' && (
         <div className="grid2">
+          <section className="card">
+            <h2>Ficha</h2>
+            <div className="row nowrap">
+              <div style={{ flex: 1 }}><label className="lbl">País</label><select value={m.country || ''} onChange={(e) => up({ country: e.target.value || null })}><option value="">—</option>{COUNTRIES.map((c) => <option key={c}>{c}</option>)}</select></div>
+              <div style={{ flex: 1 }}><label className="lbl">Onde assiste</label><AutoText value={m.platform} placeholder="Netflix, Viki…" onSave={(platform) => up({ platform })} /></div>
+            </div>
+            <label className="lbl">Gêneros (separe por vírgula)</label>
+            <AutoText value={m.genres} placeholder="Romance, Comédia, Fantasia" onSave={(genres) => up({ genres })} />
+            <div className="row nowrap">
+              <div style={{ flex: 1 }}><label className="lbl">Comecei em</label><input type="date" value={m.started_on || ''} onChange={(e) => up({ started_on: e.target.value || null })} /></div>
+              <div style={{ flex: 1 }}><label className="lbl">Terminei em</label><input type="date" value={m.finished_on || ''} onChange={(e) => up({ finished_on: e.target.value || null })} /></div>
+            </div>
+            <label className="lbl">Anotações</label>
+            <AutoText rows={3} value={m.notes} placeholder="Onde parei, quem indicou, lembretes…" onSave={(notes) => up({ notes })} />
+          </section>
           <section className="card"><h2>Minha resenha</h2><div style={{ marginTop: 10 }}><AutoText rows={10} value={m.review} placeholder="O que achou? Roteiro, trilha, o que te marcou…" onSave={(review) => up({ review })} /></div></section>
           <section className="card"><h2>Cenários</h2><div style={{ marginTop: 10 }}><AutoText rows={6} value={m.scenery} placeholder="Lugares, ambientação, fotografia, aquele cenário que você amou…" onSave={(scenery) => up({ scenery })} /></div>
             <p className="muted small" style={{ marginTop: 10 }}>Fotos dos cenários ficam na aba Imagens e cenários.</p>
@@ -57,14 +77,15 @@ export default function Tela() {
           </section>
         </div>
       )}
-      {tab === 'episodios' && <Episodes mediaId={m.id} />}
+      {tab === 'episodios' && <Episodes mediaId={m.id} m={m} M={M} L={L} />}
       {tab === 'personagens' && <Characters mediaId={m.id} />}
       {tab === 'imagens' && <Images mediaId={m.id} />}
+      {tab === 'historico' && <History m={m} logs={logs} L={L} />}
     </div>
   );
 }
 
-function Episodes({ mediaId }) {
+function Episodes({ mediaId, m, M, L }) {
   const [eps, E] = useRows('media_episodes', { eq: { media_id: mediaId }, order: 'number', asc: true });
   const [edit, setEdit] = useState(null);
   const seasons = useMemo(() => { const s = {}; (eps || []).forEach((e) => { (s[e.season] = s[e.season] || []).push(e); }); return Object.entries(s).sort((a, b) => a[0] - b[0]); }, [eps]);
@@ -86,7 +107,7 @@ function Episodes({ mediaId }) {
         </div>
       ))}
       <Sheet open={!!edit} onClose={() => setEdit(null)} title={cur ? `T${cur.season} · Ep. ${cur.number}` : 'Novo episódio'}>
-        {edit === 'new' ? <NewEp init={next()} onSave={(v) => { E.insert({ ...v, media_id: mediaId }); setEdit(null); }} /> : cur && (
+        {edit === 'new' ? <NewEp init={next()} onSave={(v, count) => { E.insert({ ...v, media_id: mediaId }); if (count) addEpisodes(m, 1, M, L); setEdit(null); }} /> : cur && (
           <div className="stack">
             <div className="row nowrap">
               <label className="muted small" style={{ flex: 1 }}>Temporada<input type="number" value={cur.season} onChange={(e) => E.update(cur.id, { season: +e.target.value || 1 })} /></label>
@@ -104,9 +125,9 @@ function Episodes({ mediaId }) {
 }
 
 function NewEp({ init, onSave }) {
-  const [f, setF] = useState({ ...init, title: '', rating: 0, review: '' });
+  const [f, setF] = useState({ ...init, title: '', rating: 0, review: '', count: true });
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSave({ season: +f.season || 1, number: +f.number || 1, title: f.title.trim() || null, rating: f.rating || null, review: f.review.trim() || null, watched_on: today() }); }}>
+    <form onSubmit={(e) => { e.preventDefault(); onSave({ season: +f.season || 1, number: +f.number || 1, title: f.title.trim() || null, rating: f.rating || null, review: f.review.trim() || null, watched_on: today() }, f.count); }}>
       <div className="row nowrap">
         <label className="muted small" style={{ flex: 1 }}>Temporada<input type="number" inputMode="numeric" value={f.season} onChange={(e) => setF({ ...f, season: e.target.value })} /></label>
         <label className="muted small" style={{ flex: 1 }}>Episódio<input type="number" inputMode="numeric" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} /></label>
@@ -116,6 +137,7 @@ function NewEp({ init, onSave }) {
       <span className="lbl">Nota</span><Stars value={f.rating} onChange={(rating) => setF({ ...f, rating })} />
       <label className="lbl" htmlFor="er">Comentário</label>
       <textarea id="er" rows={4} value={f.review} onChange={(e) => setF({ ...f, review: e.target.value })} />
+      <label className="row" style={{ gap: 8, marginTop: 12 }}><input type="checkbox" checked={f.count} onChange={(e) => setF({ ...f, count: e.target.checked })} /> Somar 1 episódio ao progresso e às horas</label>
       <button className="btn full">Salvar episódio</button>
     </form>
   );
@@ -184,6 +206,65 @@ function Images({ mediaId }) {
         ))}
       </div>
       <Lightbox path={view} onClose={() => setView(null)} />
+    </section>
+  );
+}
+
+function setStatus(m, status, up) {
+  const p = { status };
+  if (status === 'reassistindo') p.episodes_watched = 0;
+  if (status === 'visto') { p.finished_on = m.finished_on || today(); if (epTotal(m)) p.episodes_watched = epTotal(m); }
+  if (status === 'assistindo' && !m.started_on) p.started_on = today();
+  up(p);
+}
+
+function Progress({ m, M, L }) {
+  const movie = isMovie(m), total = epTotal(m), seen = epSeen(m);
+  const up = (p) => M.update(m.id, p);
+  return (
+    <div className="card soft" style={{ padding: 14 }}>
+      {!movie && (
+        <>
+          <div className="row between nowrap">
+            <b>{m.status === 'reassistindo' ? 'Reassistindo: ' : ''}{seen} de {total || '?'} episódios</b>
+            <div className="row nowrap" style={{ gap: 6 }}>
+              <button className="icon-btn sm" onClick={() => addEpisodes(m, -1, M, L)} disabled={!seen} aria-label="Menos um episódio"><Icon name="minus" size={16} /></button>
+              <button className="icon-btn sm plus" onClick={() => addEpisodes(m, 1, M, L)} disabled={total > 0 && seen >= total} aria-label="Mais um episódio"><Icon name="plus" size={16} /></button>
+            </div>
+          </div>
+          <div className="bar" style={{ marginTop: 8 }}><span style={{ width: progressOf(m) * 100 + '%', background: MSTATUS_COLOR[m.status] }} /></div>
+        </>
+      )}
+      <div className="row nowrap" style={{ marginTop: movie ? 0 : 10 }}>
+        {!movie && <label className="muted small" style={{ flex: 1 }}>Total de episódios<input type="number" min="0" inputMode="numeric" value={m.episodes_total || ''} onChange={(e) => up({ episodes_total: +e.target.value || null })} /></label>}
+        <label className="muted small" style={{ flex: 1 }}>{movie ? 'Duração (min)' : 'Min. por episódio'}<input type="number" min="1" inputMode="numeric" value={m.ep_minutes || ''} placeholder={String(KIND_MIN[m.kind] || 40)} onChange={(e) => up({ ep_minutes: +e.target.value || null })} /></label>
+      </div>
+      <div className="row between" style={{ marginTop: 10 }}>
+        <span className="small"><b>{hours(minutesOf(m))}</b> <span className="muted">assistidas{m.rewatches ? ` · reassistiu ${m.rewatches}×` : ''}</span></span>
+        {movie && !seen && m.status !== 'visto' && <button className="btn sm" onClick={() => addEpisodes(m, 1, M, L)}>Marcar como visto</button>}
+        {(m.status === 'visto') && <button className="btn ghost sm" onClick={() => startRewatch(m, M, L)}>{movie ? 'Vi de novo' : 'Reassistir'}</button>}
+      </div>
+    </div>
+  );
+}
+
+function History({ m, logs, L }) {
+  const list = (logs || []).slice().sort((a, b) => (a.day < b.day ? 1 : -1));
+  const byMonth = {};
+  list.forEach((l) => { const k = l.day.slice(0, 7); byMonth[k] = (byMonth[k] || 0) + l.minutes; });
+  return (
+    <section className="card">
+      <h2>Histórico</h2>
+      <p className="muted small" style={{ marginTop: 4 }}>Cada vez que você soma episódios fica registrado aqui, com a data. É isso que forma as horas por mês.</p>
+      {Object.keys(byMonth).length > 0 && <div className="chips" style={{ marginTop: 10 }}>{Object.entries(byMonth).map(([k, v]) => <span key={k} className="chip">{k.slice(5)}/{k.slice(0, 4)} · {hours(v)}</span>)}</div>}
+      {logs && list.length === 0 && <Empty icon="timer">Nada registrado ainda. Use o botão + para marcar episódios.</Empty>}
+      {list.map((l) => (
+        <div key={l.id} className="row between nowrap" style={{ padding: '10px 0', borderTop: '1px dashed var(--line)' }}>
+          <span><b>{shortDate(l.day)}</b> <span className="muted small">{l.day.slice(0, 4)}</span></span>
+          <span className="small">{isMovie(m) ? 'filme' : `${l.episodes > 0 ? '+' : ''}${l.episodes} ep`} · {hours(l.minutes)}</span>
+          <ConfirmButton onConfirm={() => L.remove(l.id)}>×</ConfirmButton>
+        </div>
+      ))}
     </section>
   );
 }

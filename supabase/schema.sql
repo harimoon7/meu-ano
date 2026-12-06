@@ -286,3 +286,73 @@ create policy "own uploads delete" on storage.objects for delete
 -- v2: cores/estilo personalizados e área da vida de cada hábito
 alter table public.profiles add column if not exists style jsonb;
 alter table public.habits add column if not exists area text;
+
+-- v3: telas no estilo MyDramaList, metas detalhadas, lista de desejos, humor completo e senha do diário
+alter table public.media
+  add column if not exists episodes_total int,
+  add column if not exists episodes_watched int not null default 0,
+  add column if not exists ep_minutes int,
+  add column if not exists started_on date,
+  add column if not exists finished_on date,
+  add column if not exists rewatches int not null default 0,
+  add column if not exists priority text,
+  add column if not exists country text,
+  add column if not exists genres text,
+  add column if not exists notes text;
+
+create table if not exists public.watch_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  media_id uuid not null references public.media on delete cascade,
+  day date not null default current_date,
+  episodes int not null default 0,
+  minutes int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists watch_logs_day_idx on public.watch_logs (user_id, day);
+
+alter table public.goals
+  add column if not exists steps jsonb not null default '[]',
+  add column if not exists target numeric,
+  add column if not exists current numeric,
+  add column if not exists unit text,
+  add column if not exists reward text,
+  add column if not exists priority text;
+
+create table if not exists public.wishlist (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  title text not null,
+  area text,
+  kind text not null default 'ter',
+  price numeric,
+  saved numeric not null default 0,
+  link text,
+  image_path text,
+  priority text not null default 'media',
+  status text not null default 'quero',
+  target_date date,
+  achieved_on date,
+  note text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.days
+  add column if not exists emotions text[] not null default '{}',
+  add column if not exists energy int,
+  add column if not exists factors text[] not null default '{}',
+  add column if not exists sleep_hours numeric;
+
+alter table public.profiles add column if not exists diary_lock jsonb;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['watch_logs','wishlist']
+  loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "own rows" on public.%I', t);
+    execute format('create policy "own rows" on public.%I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+    execute format('create index if not exists %I on public.%I (user_id)', t || '_user_idx', t);
+  end loop;
+end $$;
