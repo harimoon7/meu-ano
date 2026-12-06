@@ -6,6 +6,7 @@ import { useDayData } from '@/lib/dayData';
 import { addDays, addMonth, daysInMonth, DOW, longDate, monthEnd, pad, parse, today, weekStart, ymLabel, hm } from '@/lib/dates';
 import { AutoText, Bar, Empty, Face, Icon, MOODC, MOODS, Ring } from '@/components/ui';
 import { NAV_DAY } from '@/components/Shell';
+import { areaMeta } from '@/lib/constants';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 
@@ -44,7 +45,7 @@ export default function Hoje() {
         {NAV_DAY.map(([h, l, i]) => <Link key={h} href={h}><Icon name={i} size={24} />{l}</Link>)}
       </nav>
 
-      <div className="grid2">
+      <div className="hoje2">
         <div className="stack">
           <section className="card">
             <div className="row between"><h2>Check-in</h2><span className="chip">{D.doneCount(sel)} de {D.habits.length}</span></div>
@@ -73,32 +74,7 @@ export default function Hoje() {
           </section>
         </div>
 
-        <section className="card">
-          <div className="calh">
-            <button className="icon-btn" onClick={() => setCm(addMonth(cm, -1))} aria-label="Mês anterior"><Icon name="left" /></button>
-            <h2>{ymLabel(cm)}</h2>
-            <button className="icon-btn" onClick={() => setCm(addMonth(cm, 1))} aria-label="Próximo mês"><Icon name="right" /></button>
-          </div>
-          <div className="dows">{DOW.map((d) => <span key={d}>{d}</span>)}</div>
-          <div className="cal" style={{ marginTop: 6 }}>
-            {Array.from({ length: parse(cm + '-01').getDay() }, (_, i) => <span key={'e' + i} />)}
-            {Array.from({ length: daysInMonth(cm) }, (_, i) => {
-              const k = `${cm}-${pad(i + 1)}`, m = D.day(k).mood, p = D.dayPct(k), open = D.todosOf(k).filter((t) => !t.done).length;
-              return (
-                <button key={k} className={`cd${m ? ' mood' : ''}${k === sel ? ' sel' : ''}${k === today() ? ' tod' : ''}`} style={m ? { '--mc': MOODC[m] } : undefined}
-                  onClick={() => pick(k)} aria-label={`${longDate(k)}${m ? ', humor ' + MOODS[m] : ''}${open ? `, ${open} tarefas` : ''}`}>
-                  {i + 1}{p > 0 && <span className="r"><Ring p={p} size={15} stroke={3} /></span>}{open > 0 && <i>{open}</i>}
-                </button>
-              );
-            })}
-          </div>
-          <div className="legend">
-            <span><Ring p={0.7} size={13} stroke={3} /> hábitos</span>
-            <span><i className="sw" style={{ background: 'var(--lilac)' }} /> tarefas</span>
-            {[1, 3, 5].map((v) => <span key={v}><i className="sw" style={{ background: MOODC[v] }} />{MOODS[v]}</span>)}
-          </div>
-          {sel !== today() && <button className="btn ghost full" onClick={() => pick(today())}>Voltar para hoje</button>}
-        </section>
+        <CalendarCard cm={cm} setCm={setCm} sel={sel} pick={pick} D={D} />
       </div>
     </div>
   );
@@ -150,5 +126,117 @@ function Todos({ sel, D }) {
         <button className="btn" aria-label="Adicionar"><Icon name="plus" /></button>
       </form>
     </section>
+  );
+}
+
+/* ---------- calendário com resumo do que foi registrado ---------- */
+const KIND = {
+  humor: { icon: 'smile', label: 'Humor' },
+  diario: { icon: 'pen', color: '#b48cf2', label: 'Diário' },
+  tarefas: { icon: 'check', color: '#8a94a6', label: 'Tarefas' },
+  estudo: { icon: 'cap', color: '#6c7ae0', label: 'Estudos' },
+  leitura: { icon: 'book', color: '#e07a9a', label: 'Leitura' },
+  tela: { icon: 'film', color: '#ff8f5c', label: 'Filmes e séries' },
+};
+
+function useMonthExtras(from, to) {
+  const [ss] = useRows('study_sessions', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
+  const [rl] = useRows('reading_logs', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
+  const [ep] = useRows('media_episodes', { gte: { watched_on: from }, lte: { watched_on: to }, order: 'watched_on', asc: true });
+  const [subjects] = useRows('subjects', { select: 'id,name,color', order: 'name', asc: true });
+  const [books] = useRows('books', { select: 'id,title', order: 'title', asc: true });
+  const [media] = useRows('media', { select: 'id,title', order: 'title', asc: true });
+  const by = (rows, col) => { const m = {}; (rows || []).forEach((r) => { (m[r[col]] ||= []).push(r); }); return m; };
+  const idx = (rows) => Object.fromEntries((rows || []).map((r) => [r.id, r]));
+  return { study: by(ss, 'day'), read: by(rl, 'day'), eps: by(ep, 'watched_on'), subj: idx(subjects), book: idx(books), med: idx(media) };
+}
+
+/** Lista do que aconteceu num dia, cada item com ícone e cor da área. */
+function itemsOf(k, D, X) {
+  const out = [];
+  D.habits.forEach((h) => {
+    if (D.hv(h, k) < 1) return;
+    const m = areaMeta(h.area);
+    out.push({ key: 'h' + h.id, icon: m.icon, color: m.color, group: h.area || 'Hábitos', title: h.name, sub: h.kind === 'count' ? `${D.value(h, k)} ${h.unit || ''} · ${h.area || 'hábito'}` : (h.area || 'Hábito feito') });
+  });
+  const d = D.day(k);
+  if (d.mood) out.push({ key: 'm', icon: 'smile', color: MOODC[d.mood], group: 'humor', title: `Humor: ${MOODS[d.mood]}`, sub: d.note || 'Sem frase do dia' });
+  if (d.journal || d.gratitude || d.learned) out.push({ key: 'j', icon: 'pen', color: KIND.diario.color, group: 'diario', title: 'Escreveu no diário', sub: (d.journal || d.gratitude || d.learned).slice(0, 90) });
+  const td = D.todosOf(k);
+  if (td.length) out.push({ key: 't', icon: 'check', color: KIND.tarefas.color, group: 'tarefas', title: `${td.filter((t) => t.done).length} de ${td.length} tarefas`, sub: td.map((t) => t.title).join(', ').slice(0, 90) });
+  const st = X.study[k] || [];
+  if (st.length) {
+    const min = st.reduce((a, s) => a + +s.minutes, 0);
+    const names = [...new Set(st.map((s) => X.subj[s.subject_id]?.name).filter(Boolean))];
+    out.push({ key: 's', icon: 'cap', color: KIND.estudo.color, group: 'estudo', title: `Estudou ${hm(min)}`, sub: names.join(', ') || 'Estudo livre' });
+  }
+  const rd = X.read[k] || [];
+  if (rd.length) {
+    const pages = rd.reduce((a, r) => a + +r.pages, 0);
+    const names = [...new Set(rd.map((r) => X.book[r.book_id]?.title).filter(Boolean))];
+    out.push({ key: 'r', icon: 'book', color: KIND.leitura.color, group: 'leitura', title: `Leu ${pages} páginas`, sub: names.join(', ') });
+  }
+  const ep = X.eps[k] || [];
+  if (ep.length) {
+    const names = [...new Set(ep.map((e) => X.med[e.media_id]?.title).filter(Boolean))];
+    out.push({ key: 'e', icon: 'film', color: KIND.tela.color, group: 'tela', title: ep.length === 1 ? 'Viu 1 episódio' : `Viu ${ep.length} episódios`, sub: names.join(', ') });
+  }
+  return out;
+}
+
+function CalendarCard({ cm, setCm, sel, pick, D }) {
+  const from = `${cm}-01`, to = monthEnd(cm);
+  const X = useMonthExtras(from < sel ? from : sel, to > sel ? to : sel);
+  const first = (parse(from).getDay() + 6) % 7; // semana começa na segunda
+  const dows = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+  const selItems = itemsOf(sel, D, X);
+  const usedAreas = [...new Set(D.habits.map((h) => h.area).filter(Boolean))];
+
+  return (
+    <div className="stack cal-col">
+      <section className="card">
+        <div className="calh">
+          <button className="icon-btn" onClick={() => setCm(addMonth(cm, -1))} aria-label="Mês anterior"><Icon name="left" /></button>
+          <h2>{ymLabel(cm)}</h2>
+          <button className="icon-btn" onClick={() => setCm(addMonth(cm, 1))} aria-label="Próximo mês"><Icon name="right" /></button>
+        </div>
+        <div className="dows">{dows.map((d) => <span key={d}>{d}</span>)}</div>
+        <div className="cal2">
+          {Array.from({ length: first }, (_, i) => <span key={'e' + i} />)}
+          {Array.from({ length: daysInMonth(cm) }, (_, i) => {
+            const k = `${cm}-${pad(i + 1)}`, m = D.day(k).mood, items = itemsOf(k, D, X);
+            const icons = [], seen = new Set();
+            items.forEach((it) => { const g = it.group; if (!seen.has(g)) { seen.add(g); icons.push(it); } });
+            const text = D.day(k).note || items.filter((it) => it.group !== 'humor').map((it) => it.title).join(' · ');
+            return (
+              <button key={k} className={`cd2${m ? ' mood' : ''}${k === sel ? ' sel' : ''}${k === today() ? ' tod' : ''}`} style={m ? { '--mc': MOODC[m] } : undefined}
+                onClick={() => pick(k)} aria-label={`${longDate(k)}: ${items.length ? items.map((it) => it.title).join(', ') : 'nada registrado'}`}>
+                <span className="n"><b>{i + 1}</b>{m ? <Face v={m} size={16} /> : null}</span>
+                {icons.length > 0 && <span className="ic">{icons.slice(0, 6).map((it) => <i key={it.group} style={{ background: it.color }}><Icon name={it.icon} /></i>)}</span>}
+                {text && <span className="tx">{text}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="area-legend">
+          {usedAreas.map((a) => <span key={a}><i style={{ background: areaMeta(a).color }}><Icon name={areaMeta(a).icon} /></i>{a}</span>)}
+          {['diario', 'estudo', 'leitura', 'tela'].map((g) => <span key={g}><i style={{ background: KIND[g].color }}><Icon name={KIND[g].icon} /></i>{KIND[g].label}</span>)}
+        </div>
+        {sel !== today() && <button className="btn ghost full" style={{ marginTop: 12 }} onClick={() => pick(today())}>Voltar para hoje</button>}
+      </section>
+
+      <section className="card">
+        <div className="row between"><h2>Resumo do dia</h2><span className="chip">{selItems.length} {selItems.length === 1 ? 'registro' : 'registros'}</span></div>
+        <p className="muted small" style={{ marginTop: 2, textTransform: 'capitalize' }}>{longDate(sel)}</p>
+        {selItems.length === 0
+          ? <Empty icon="sparkle">Nada registrado neste dia ainda.</Empty>
+          : <div className="day-sum">{selItems.map((it, i) => (
+            <div key={it.key} className="sum-item" style={{ animationDelay: i * 40 + 'ms' }}>
+              <span className="bub" style={{ background: it.color }}><Icon name={it.icon} size={18} /></span>
+              <div style={{ minWidth: 0 }}><b>{it.title}</b>{it.sub && <small className="clip">{it.sub}</small>}</div>
+            </div>
+          ))}</div>}
+      </section>
+    </div>
   );
 }

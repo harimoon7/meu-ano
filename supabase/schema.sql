@@ -282,3 +282,7 @@ create policy "own uploads update" on storage.objects for update
   using (bucket_id = 'uploads' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "own uploads delete" on storage.objects for delete
   using (bucket_id = 'uploads' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- v2: cores/estilo personalizados e área da vida de cada hábito
+alter table public.profiles add column if not exists style jsonb;
+alter table public.habits add column if not exists area text;

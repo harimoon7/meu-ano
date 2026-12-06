@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { signGlyph, signOf, SIGNS } from '@/lib/dates';
-import { THEMES, HABIT_IDEAS } from '@/lib/constants';
+import { HABIT_IDEAS } from '@/lib/constants';
+import { applyStyle, PRESETS, resolveStyle, STYLES } from '@/lib/theme';
 import { Icon, Img, UploadButton } from './ui';
 
 /** Passo a passo de boas-vindas: aparece na primeira vez e pode ser refeito pelo Perfil. */
@@ -10,7 +11,7 @@ export default function Onboarding({ profile, updateProfile, onDone }) {
   const [step, setStep] = useState(0);
   const [f, setF] = useState({
     name: profile.name || '', nickname: profile.nickname || '', username: profile.username || '',
-    birthday: profile.birthday || '', sign: profile.sign || '', bio: profile.bio || '', theme: profile.theme || 'rosa',
+    birthday: profile.birthday || '', sign: profile.sign || '', bio: profile.bio || '', style: resolveStyle(profile.style),
   });
   const [habits, setHabits] = useState(null);
   const [picked, setPicked] = useState({});
@@ -18,7 +19,7 @@ export default function Onboarding({ profile, updateProfile, onDone }) {
   const [extra, setExtra] = useState([]);
   const set = (p) => setF((o) => ({ ...o, ...p }));
 
-  useEffect(() => { document.documentElement.dataset.theme = f.theme; }, [f.theme]);
+  useEffect(() => { applyStyle(f.style); }, [f.style]);
   useEffect(() => {
     supabase.from('habits').select('*').eq('archived', false).order('position').then(({ data }) => {
       setHabits(data || []);
@@ -27,19 +28,19 @@ export default function Onboarding({ profile, updateProfile, onDone }) {
   }, []);
 
   const sign = f.sign || signOf(f.birthday);
-  const ideas = [...(habits || []).map((h) => ({ name: h.name, kind: h.kind, target: +h.target, unit: h.unit })),
+  const ideas = [...(habits || []).map((h) => ({ name: h.name, kind: h.kind, target: +h.target, unit: h.unit, area: h.area })),
     ...HABIT_IDEAS.concat(extra).filter((i) => !(habits || []).some((h) => h.name === i.name))];
 
   const saveStep = async () => {
     if (step === 0) await updateProfile({ name: f.name.trim() || profile.name, nickname: f.nickname.trim() || null, username: f.username.replace(/[^a-zA-Z0-9_.]/g, '').toLowerCase() || null });
     if (step === 1) await updateProfile({ birthday: f.birthday || null, sign: sign || null, bio: f.bio.trim() || null });
-    if (step === 2) await updateProfile({ theme: f.theme });
+    if (step === 2) await updateProfile({ style: f.style });
     if (step === 3) {
       const keep = habits || [];
       for (const h of keep) if (!picked[h.name]) await supabase.from('habits').update({ archived: true }).eq('id', h.id);
       let pos = keep.length;
       for (const i of ideas) if (picked[i.name] && !keep.some((h) => h.name === i.name)) {
-        await supabase.from('habits').insert({ name: i.name, kind: i.kind, target: i.target || 1, unit: i.unit || null, position: pos++ });
+        await supabase.from('habits').insert({ name: i.name, kind: i.kind, target: i.target || 1, unit: i.unit || null, area: i.area || null, position: pos++ });
       }
       await updateProfile({ onboarded: true });
       onDone();
@@ -86,11 +87,20 @@ export default function Onboarding({ profile, updateProfile, onDone }) {
 
         {step === 2 && (
           <section>
-            <h1>Escolha a cor do seu app</h1>
-            <div className="theme-grid">
-              {THEMES.map(([id, label, c1, c2]) => (
-                <button key={id} type="button" className={f.theme === id ? 'on' : ''} aria-pressed={f.theme === id} onClick={() => set({ theme: id })}>
-                  <i style={{ background: `linear-gradient(135deg, ${c1}, ${c2})` }} />{label}
+            <h1>Escolha as cores e o estilo</h1>
+            <p className="muted small" style={{ marginTop: 6 }}>Depois dá para criar a sua paleta com códigos hexadecimais em Cores e estilo.</p>
+            <div className="preset-grid" style={{ marginTop: 14 }}>
+              {PRESETS.map((p) => (
+                <button key={p.id} type="button" className={'preset' + (f.style.id === p.id ? ' on' : '')} style={{ background: p.card, color: p.text }} aria-pressed={f.style.id === p.id} onClick={() => set({ style: { ...p, look: f.style.look } })}>
+                  <span className="sw5">{[p.primary, p.secondary, p.bg, p.text].map((c, i) => <span key={i} style={{ background: c }} />)}</span>{p.name}
+                </button>
+              ))}
+            </div>
+            <span className="lbl">Estilo</span>
+            <div className="look-grid">
+              {STYLES.map((x) => (
+                <button key={x.id} type="button" className={'look' + (f.style.look === x.id ? ' on' : '')} style={{ borderRadius: x.radius }} onClick={() => set({ style: { ...f.style, look: x.id } })}>
+                  <b>{x.name}</b><small>{x.desc}</small>
                 </button>
               ))}
             </div>

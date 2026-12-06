@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useDayData } from '@/lib/dayData';
 import { addDays, daysInMonth, MES, parse, today } from '@/lib/dates';
 import { ConfirmButton, Empty, Icon, PageHead, Sheet } from '@/components/ui';
+import { AREA_META, areaMeta } from '@/lib/constants';
 
 export default function Habitos() {
   const t = today();
@@ -26,7 +27,7 @@ export default function Habitos() {
             let s = 0; for (let d = 1; d <= nDays; d++) s += D.hv(h, `${ym}-${String(d).padStart(2, '0')}`);
             return (
               <section key={h.id} className="card">
-                <div className="row between nowrap"><h3>{h.name}</h3><button className="link-btn" onClick={() => { setEdit(h); setOpen(true); }}>Editar</button></div>
+                <div className="row between nowrap"><h3 className="row nowrap" style={{ gap: 8 }}><span className="dot-ic lg" style={{ background: areaMeta(h.area).color }}><Icon name={areaMeta(h.area).icon} size={14} /></span>{h.name}</h3><button className="link-btn" onClick={() => { setEdit(h); setOpen(true); }}>Editar</button></div>
                 <p className="muted small">{h.kind === 'check' ? 'Sim ou não' : `Meta diária: ${h.target} ${h.unit || ''}`}</p>
                 <div className="heat" aria-label="Últimas 12 semanas">
                   {Array.from({ length: 84 }, (_, i) => {
@@ -52,11 +53,11 @@ export default function Habitos() {
 
 function HabitForm({ open, onClose, habit, D }) {
   const [f, setF] = useState(null);
-  const cur = f && f._for === (habit?.id || 'new') ? f : { _for: habit?.id || 'new', name: habit?.name || '', kind: habit?.kind || 'check', target: habit?.target || 8, unit: habit?.unit || '' };
+  const cur = f && f._for === (habit?.id || 'new') ? f : { _for: habit?.id || 'new', name: habit?.name || '', kind: habit?.kind || 'check', target: habit?.target || 8, unit: habit?.unit || '', area: habit?.area || '' };
   const set = (p) => setF({ ...cur, ...p });
   const save = (e) => {
     e.preventDefault();
-    const vals = { name: cur.name.trim(), kind: cur.kind, target: cur.kind === 'check' ? 1 : Math.max(1, +cur.target || 1), unit: cur.kind === 'check' ? null : cur.unit.trim() };
+    const vals = { name: cur.name.trim(), kind: cur.kind, target: cur.kind === 'check' ? 1 : Math.max(1, +cur.target || 1), unit: cur.kind === 'check' ? null : cur.unit.trim(), area: cur.area || null };
     if (!vals.name) return;
     if (habit) D.H.update(habit.id, vals); else D.H.insert({ ...vals, position: D.habits.length });
     setF(null); onClose();
@@ -66,6 +67,14 @@ function HabitForm({ open, onClose, habit, D }) {
       <form onSubmit={save}>
         <label className="lbl" htmlFor="hn">Nome</label>
         <input id="hn" value={cur.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ex.: Meditar, Skincare, Inglês" />
+        <span className="lbl">Área da vida</span>
+        <div className="chips">
+          {Object.entries(AREA_META).map(([a, m]) => (
+            <button type="button" key={a} className={'chip' + (cur.area === a ? ' pink' : '')} aria-pressed={cur.area === a} onClick={() => set({ area: cur.area === a ? '' : a })}>
+              <span className="dot-ic" style={{ background: m.color }}><Icon name={m.icon} size={12} /></span>{a}
+            </button>
+          ))}
+        </div>
         <label className="lbl" htmlFor="hk">Tipo</label>
         <select id="hk" value={cur.kind} onChange={(e) => set({ kind: e.target.value })}>
           <option value="check">Sim ou não (ex.: academia)</option>

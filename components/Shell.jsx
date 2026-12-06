@@ -4,35 +4,37 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { supabase, configured } from '@/lib/supabase';
 import { AppCtx } from '@/lib/hooks';
-import { Icon } from './ui';
+import { applyStyle } from '@/lib/theme';
+import { signGlyph, signOf } from '@/lib/dates';
+import { Icon, Img } from './ui';
 import Onboarding from './Onboarding';
 
-export const NAV_MAIN = [
-  ['/', 'Hoje', 'sun'],
-  ['/diario', 'Diário', 'pen'],
-  ['/estudos', 'Estudos', 'cap'],
-  ['/livros', 'Livros', 'book'],
-  ['/telas', 'Telas', 'film'],
-  ['/perfil', 'Perfil', 'user'],
+export const NAV_GROUPS = [
+  ['Meu dia', [['/', 'Hoje', 'sun'], ['/habitos', 'Hábitos', 'leaf'], ['/humor', 'Humor', 'smile'], ['/diario', 'Diário', 'pen']]],
+  ['Objetivos', [['/metas', 'Metas do ano', 'target'], ['/vida', 'Áreas da vida', 'wheel'], ['/estudos', 'Estudos', 'cap']]],
+  ['Cultura', [['/livros', 'Livros', 'book'], ['/telas', 'Filmes e séries', 'film']]],
+  ['Eu', [['/perfil', 'Perfil', 'user'], ['/personalizar', 'Cores e estilo', 'palette']]],
 ];
-export const NAV_DAY = [
-  ['/habitos', 'Hábitos', 'leaf'],
-  ['/humor', 'Humor', 'smile'],
-  ['/metas', 'Metas do ano', 'target'],
-  ['/vida', 'Áreas da vida', 'wheel'],
-];
+export const NAV_DAY = [['/habitos', 'Hábitos', 'leaf'], ['/humor', 'Humor', 'smile'], ['/metas', 'Metas', 'target'], ['/vida', 'Áreas da vida', 'wheel']];
+const TAB = [['/', 'Hoje', 'sun'], ['/diario', 'Diário', 'pen'], ['/estudos', 'Estudos', 'cap'], ['/livros', 'Livros', 'book']];
 
 export default function Shell({ children }) {
   const [session, setSession] = useState(undefined);
   const [profile, setProfile] = useState(null);
   const [msg, setMsg] = useState('');
+  const [menu, setMenu] = useState(false);
+  const [redo, setRedo] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const path = usePathname();
 
   const toast = useCallback((t) => { setMsg(t); clearTimeout(window.__toastT); window.__toastT = setTimeout(() => setMsg(''), 4000); }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -44,6 +46,9 @@ export default function Shell({ children }) {
       setProfile(created);
     });
   }, [session]);
+
+  useEffect(() => { if (profile) applyStyle(profile.style); }, [profile?.style]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setMenu(false); }, [path]);
 
   const updateProfile = useCallback(async (patch) => {
     setProfile((p) => ({ ...p, ...patch }));
@@ -59,32 +64,54 @@ export default function Shell({ children }) {
     toast(isPinned(type, id) ? 'Removido do perfil' : 'Fixado no seu perfil');
   }, [profile, isPinned, updateProfile, toast]);
 
-  useEffect(() => { if (profile?.theme) document.documentElement.dataset.theme = profile.theme; }, [profile?.theme]);
-  const [redo, setRedo] = useState(false);
-
   if (!configured) return <Setup />;
   if (session === undefined) return <div className="splash"><div className="blob" /><p>Meu Ano</p></div>;
+  if (recovering) return <NewPassword onDone={() => { setRecovering(false); toast('Senha alterada!'); }} />;
   if (!session) return <Login />;
 
   const active = (h) => (h === '/' ? path === '/' : path.startsWith(h));
+  const title = NAV_GROUPS.flatMap((g) => g[1]).find(([h]) => active(h))?.[1] || 'Meu Ano';
+  const sign = profile?.sign || signOf(profile?.birthday);
+
   return (
     <AppCtx.Provider value={{ user: session.user, profile, updateProfile, toast, isPinned, togglePin, personalize: () => setRedo(true) }}>
       {profile && (!profile.onboarded || redo) && <Onboarding profile={profile} updateProfile={updateProfile} onDone={() => { setRedo(false); window.location.reload(); }} />}
       <div className="app">
-        <aside className="side">
-          <Link href="/" className="brand"><span className="brand-dot" />Meu Ano</Link>
-          <nav>
-            {NAV_MAIN.slice(0, 1).concat(NAV_DAY, NAV_MAIN.slice(1)).map(([h, l, i]) => (
-              <Link key={h} href={h} className={active(h) ? 'on' : ''} aria-current={active(h) ? 'page' : undefined}><Icon name={i} size={20} />{l}</Link>
+        <aside className={'side' + (menu ? ' open' : '')} aria-label="Menu">
+          <div className="side-top">
+            <Link href="/perfil" className="me">
+              <span className="me-av"><Img path={profile?.avatar_path} fallback={<Icon name="user" size={22} />} /></span>
+              <span><b>{profile?.nickname || profile?.name || 'Você'}</b><small>{sign ? `${signGlyph(sign)} ${sign}` : 'Ver perfil'}</small></span>
+            </Link>
+            <button className="icon-btn side-x" onClick={() => setMenu(false)} aria-label="Fechar menu"><Icon name="close" /></button>
+          </div>
+          <nav className="side-nav">
+            {NAV_GROUPS.map(([g, items]) => (
+              <div key={g} className="side-group">
+                <span className="side-label">{g}</span>
+                {items.map(([h, l, i]) => (
+                  <Link key={h} href={h} className={active(h) ? 'on' : ''} aria-current={active(h) ? 'page' : undefined}><Icon name={i} size={20} />{l}</Link>
+                ))}
+              </div>
             ))}
           </nav>
           <button className="side-out" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={18} />Sair</button>
         </aside>
-        <main className="main">{children}</main>
-        <nav className="tabbar" aria-label="Navegação">
-          {NAV_MAIN.map(([h, l, i]) => (
+        {menu && <div className="scrim" onClick={() => setMenu(false)} />}
+
+        <header className="topbar">
+          <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Abrir menu"><Icon name="menu" /></button>
+          <b>{title}</b>
+          <Link href="/perfil" className="top-av" aria-label="Perfil"><Img path={profile?.avatar_path} fallback={<Icon name="user" size={20} />} /></Link>
+        </header>
+
+        <main className="main"><div key={path} className="page">{children}</div></main>
+
+        <nav className="tabbar" aria-label="Atalhos">
+          {TAB.map(([h, l, i]) => (
             <Link key={h} href={h} className={active(h) ? 'on' : ''} aria-current={active(h) ? 'page' : undefined}><Icon name={i} size={22} /><span>{l}</span></Link>
           ))}
+          <button onClick={() => setMenu(true)} className={menu ? 'on' : ''}><Icon name="grid" size={22} /><span>Mais</span></button>
         </nav>
       </div>
       {msg && <div className="toast" role="status">{msg}</div>}
@@ -93,36 +120,80 @@ export default function Shell({ children }) {
 }
 
 function Login() {
-  const [mode, setMode] = useState('entrar');
+  const [mode, setMode] = useState('entrar'); // entrar | criar | esqueci
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [ok, setOk] = useState('');
   const submit = async (e) => {
-    e.preventDefault(); setBusy(true); setErr('');
+    e.preventDefault(); setBusy(true); setErr(''); setOk('');
+    if (mode === 'esqueci') {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+      setBusy(false);
+      if (error) setErr(error.message.includes('rate') ? 'Muitas tentativas. Espere alguns minutos e tente de novo.' : error.message);
+      else setOk('Se esse e-mail tiver conta, chega um link para criar uma senha nova. Veja também a caixa de spam.');
+      return;
+    }
     const fn = mode === 'entrar' ? supabase.auth.signInWithPassword : supabase.auth.signUp;
     const { data, error } = await fn.call(supabase.auth, { email, password: pass });
     setBusy(false);
     if (error) setErr(error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : error.message);
-    else if (mode === 'criar' && !data.session) setErr('Conta criada! Confirme pelo link que chegou no seu e-mail e depois entre aqui.');
+    else if (mode === 'criar' && !data.session) setOk('Conta criada! Entre com seu e-mail e senha.');
+  };
+  const titles = { entrar: 'Entrar', criar: 'Criar minha conta', esqueci: 'Enviar link' };
+  return (
+    <div className="login">
+      <div className="login-art" aria-hidden="true"><div className="blob" /><div className="blob b2" /><div className="blob b3" /></div>
+      <form className="login-card" onSubmit={submit}>
+        <h1>Meu Ano</h1>
+        <p className="muted">{mode === 'esqueci' ? 'Digite seu e-mail para receber o link de nova senha.' : 'Seus hábitos, estudos, leituras, séries e memórias num lugar só.'}</p>
+        <label className="lbl" htmlFor="em">E-mail</label>
+        <input id="em" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        {mode !== 'esqueci' && <>
+          <label className="lbl" htmlFor="pw">Senha</label>
+          <input id="pw" type="password" autoComplete={mode === 'entrar' ? 'current-password' : 'new-password'} minLength={6} required value={pass} onChange={(e) => setPass(e.target.value)} />
+        </>}
+        {err && <p className="form-msg">{err}</p>}
+        {ok && <p className="form-ok">{ok}</p>}
+        <button className="btn full" disabled={busy}>{busy ? 'Um momento…' : titles[mode]}</button>
+        <div className="login-links">
+          {mode === 'entrar' && <button type="button" className="link-btn" onClick={() => { setMode('esqueci'); setErr(''); setOk(''); }}>Esqueci minha senha</button>}
+          <button type="button" className="link-btn" onClick={() => { setMode(mode === 'entrar' ? 'criar' : 'entrar'); setErr(''); setOk(''); }}>
+            {mode === 'entrar' ? 'Ainda não tenho conta' : 'Voltar para entrar'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function NewPassword({ onDone }) {
+  const [p1, setP1] = useState('');
+  const [p2, setP2] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault(); setErr('');
+    if (p1.length < 6) return setErr('A senha precisa ter pelo menos 6 caracteres.');
+    if (p1 !== p2) return setErr('As duas senhas não são iguais.');
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password: p1 });
+    setBusy(false);
+    if (error) setErr(error.message); else onDone();
   };
   return (
     <div className="login">
-      <div className="login-art" aria-hidden="true">
-        <div className="blob" /><div className="blob b2" /><div className="blob b3" />
-      </div>
+      <div className="login-art" aria-hidden="true"><div className="blob" /><div className="blob b2" /></div>
       <form className="login-card" onSubmit={submit}>
-        <h1>Meu Ano</h1>
-        <p className="muted">Seus hábitos, estudos, leituras, séries e memórias num lugar só.</p>
-        <label className="lbl" htmlFor="em">E-mail</label>
-        <input id="em" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        <label className="lbl" htmlFor="pw">Senha</label>
-        <input id="pw" type="password" autoComplete={mode === 'entrar' ? 'current-password' : 'new-password'} minLength={6} required value={pass} onChange={(e) => setPass(e.target.value)} />
+        <h1>Nova senha</h1>
+        <p className="muted">Escolha uma senha nova para a sua conta.</p>
+        <label className="lbl" htmlFor="np1">Nova senha</label>
+        <input id="np1" type="password" autoComplete="new-password" value={p1} onChange={(e) => setP1(e.target.value)} />
+        <label className="lbl" htmlFor="np2">Repita a senha</label>
+        <input id="np2" type="password" autoComplete="new-password" value={p2} onChange={(e) => setP2(e.target.value)} />
         {err && <p className="form-msg">{err}</p>}
-        <button className="btn full" disabled={busy}>{busy ? 'Um momento…' : mode === 'entrar' ? 'Entrar' : 'Criar minha conta'}</button>
-        <button type="button" className="link-btn" onClick={() => { setMode(mode === 'entrar' ? 'criar' : 'entrar'); setErr(''); }}>
-          {mode === 'entrar' ? 'Ainda não tenho conta' : 'Já tenho conta'}
-        </button>
+        <button className="btn full" disabled={busy}>{busy ? 'Salvando…' : 'Salvar nova senha'}</button>
       </form>
     </div>
   );
@@ -132,8 +203,7 @@ function Setup() {
   return (
     <div className="login"><div className="login-card">
       <h1>Quase lá</h1>
-      <p>Faltam as variáveis do Supabase. Na Vercel, abra o projeto, vá em <b>Settings → Environment Variables</b> e cadastre
-        <code> NEXT_PUBLIC_SUPABASE_URL</code>, <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> e <code>SUPABASE_SERVICE_ROLE_KEY</code>. Depois faça um novo deploy.</p>
+      <p>Faltam as variáveis do Supabase na Vercel. Conecte a integração Supabase ao projeto e faça um novo deploy.</p>
     </div></div>
   );
 }

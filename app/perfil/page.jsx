@@ -5,7 +5,6 @@ import { supabase } from '@/lib/supabase';
 import { useApp, useRows } from '@/lib/hooks';
 import { hm, shortDate, signGlyph, signOf, SIGNS } from '@/lib/dates';
 import { removeFile } from '@/lib/storage';
-import { THEMES } from '@/lib/constants';
 import { AutoText, CharAvatar, ConfirmButton, Cover, Empty, Icon, Img, Lightbox, Seg, Sheet, UploadButton } from '@/components/ui';
 
 const PIN_TABLE = { book: 'books', media: 'media', character: 'media_characters', goal: 'goals', post: 'posts' };
@@ -190,14 +189,7 @@ function EditProfile({ open, onClose, profile, updateProfile }) {
         <div style={{ flex: 1 }}><label className="lbl" htmlFor="ps">Signo</label><select id="ps" value={profile.sign || ''} onChange={(e) => updateProfile({ sign: e.target.value || null })}><option value="">Escolher</option>{SIGNS.map(([n, g]) => <option key={n} value={n}>{g} {n}</option>)}</select></div>
       </div>
       <p className="muted small" style={{ marginTop: 8 }}>O signo é preenchido sozinho quando você informa o aniversário.</p>
-      <span className="lbl">Cor do app</span>
-      <div className="theme-grid" style={{ marginTop: 0 }}>
-        {THEMES.map(([id, label, c1, c2]) => (
-          <button key={id} type="button" className={(profile.theme || 'rosa') === id ? 'on' : ''} aria-pressed={(profile.theme || 'rosa') === id} onClick={() => updateProfile({ theme: id })}>
-            <i style={{ background: `linear-gradient(135deg, ${c1}, ${c2})` }} />{label}
-          </button>
-        ))}
-      </div>
+      <Link href="/personalizar" className="btn ghost full" style={{ marginTop: 14 }} onClick={onClose}><Icon name="palette" size={18} /> Cores e estilo do app</Link>
       <button className="btn full" onClick={onClose}>Pronto</button>
     </Sheet>
   );
