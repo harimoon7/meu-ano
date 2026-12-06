@@ -26,7 +26,7 @@ export default function Hoje() {
   return (
     <div className="stack">
       <section className="hello">
-        <p className="small" style={{ fontWeight: 700, position: 'relative', zIndex: 1 }}>{greeting()}{profile?.name ? `, ${profile.name}` : ''}</p>
+        <p className="small" style={{ fontWeight: 700, position: 'relative', zIndex: 1 }}>{greeting()}{profile?.nickname || profile?.name ? `, ${profile.nickname || profile.name}` : ''}</p>
         <h1 style={{ position: 'relative', zIndex: 1 }}>{longDate(sel)}</h1>
         <div className="weekstrip">
           {Array.from({ length: 7 }, (_, i) => {

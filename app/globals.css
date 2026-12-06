@@ -260,3 +260,30 @@ td, th { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: lef
 .title-input { font: 700 clamp(24px, 5vw, 30px)/1.2 var(--f-title), sans-serif; background: transparent; padding: 4px 0; border-radius: 0; border: 0; border-bottom: 2px dashed transparent; }
 .title-input:focus { background: transparent; border-color: transparent; border-bottom-color: var(--pink); }
 .autotext > .small { display: block; margin-top: 4px; }
+
+/* temas de cor escolhidos no perfil */
+:root[data-theme=lilas] { --pink: #b59cff; --pink-d: #8a63f0; --card2: #f4efff; --bg: #faf7ff; --line: #e6dcff; }
+:root[data-theme=menta] { --pink: #6fd3ad; --pink-d: #2fa47c; --card2: #ebfaf4; --bg: #f6fdfa; --line: #cdeee0; }
+:root[data-theme=pessego] { --pink: #ffb08a; --pink-d: #f07a45; --card2: #fff1e9; --bg: #fffaf6; --line: #ffdcc9; }
+:root[data-theme=ceu] { --pink: #8cc4ff; --pink-d: #3d8fe0; --card2: #edf5ff; --bg: #f7fbff; --line: #d3e6fb; }
+:root[data-theme=cereja] { --pink: #f27a98; --pink-d: #d23a62; --card2: #ffeef3; --bg: #fff7f9; --line: #fbd2de; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme] { --bg: #1d1320; --card2: #33223a; --line: #43304a; }
+}
+
+/* boas-vindas / personalização */
+.onb { position: fixed; inset: 0; z-index: 80; background: var(--bg); overflow-y: auto; display: grid; place-items: start center; padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+.onb-card { width: 100%; max-width: 520px; background: var(--card); border-radius: 32px; padding: 24px 20px; box-shadow: var(--shadow); }
+.onb-card h1 { font-size: clamp(24px, 6vw, 30px); color: var(--pink-d); }
+.onb-dots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 18px; }
+.onb-dots span { font-size: 11px; font-weight: 700; color: var(--mute); text-align: center; padding-top: 8px; border-top: 4px solid var(--card2); border-radius: 2px; }
+.onb-dots span.on { color: var(--pink-d); border-top-color: var(--pink); }
+.sign-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.sign-grid button, .theme-grid button, .habit-pick button { background: var(--card2); border: 2px solid transparent; font-weight: 700; font-size: 13px; padding: 8px 6px; height: auto; display: grid; justify-items: center; gap: 2px; }
+.sign-grid button span { font-size: 22px; color: var(--pink-d); }
+.sign-grid button.on, .theme-grid button.on, .habit-pick button.on { border-color: var(--pink-d); background: var(--card); }
+.theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.theme-grid i { width: 44px; height: 44px; border-radius: 50%; display: block; margin-bottom: 4px; }
+.habit-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.habit-pick button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 99px; }
+.habit-pick button.on { color: var(--pink-d); }

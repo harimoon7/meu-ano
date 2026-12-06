@@ -17,6 +17,9 @@ create table if not exists public.profiles (
   pins jsonb not null default '[]',
   areas jsonb not null default '["Espiritualidade","Saúde física","Saúde mental","Família","Relacionamento","Amizades","Carreira","Finanças","Lazer","Crescimento pessoal"]',
   widget_token text unique default encode(gen_random_bytes(18), 'hex'),
+  onboarded boolean not null default false,
+  theme text not null default 'rosa',
+  nickname text,
   created_at timestamptz not null default now()
 );
 

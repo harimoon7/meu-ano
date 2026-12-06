@@ -5,12 +5,13 @@ import { supabase } from '@/lib/supabase';
 import { useApp, useRows } from '@/lib/hooks';
 import { hm, shortDate, signGlyph, signOf, SIGNS } from '@/lib/dates';
 import { removeFile } from '@/lib/storage';
+import { THEMES } from '@/lib/constants';
 import { AutoText, CharAvatar, ConfirmButton, Cover, Empty, Icon, Img, Lightbox, Seg, Sheet, UploadButton } from '@/components/ui';
 
 const PIN_TABLE = { book: 'books', media: 'media', character: 'media_characters', goal: 'goals', post: 'posts' };
 
 export default function Perfil() {
-  const { profile, updateProfile, isPinned, togglePin, toast } = useApp();
+  const { profile, updateProfile, isPinned, togglePin, toast, personalize } = useApp();
   const [posts, P] = useRows('posts', { order: 'created_at' });
   const [mimgs] = useRows('media_images', { order: 'created_at' });
   const [books] = useRows('books', { select: 'id,status', order: null });
@@ -39,13 +40,17 @@ export default function Perfil() {
         <div className="profile-id">
           <div className="avatar"><Img path={profile.avatar_path} alt="" fallback={<Icon name="user" size={46} />} /></div>
           <div style={{ paddingBottom: 6, flex: 1 }}>
-            <h1 style={{ fontSize: 'clamp(24px,5vw,32px)' }}>{profile.name || 'Seu nome'}</h1>
+            <h1 style={{ fontSize: 'clamp(24px,5vw,32px)' }}>{profile.nickname || profile.name || 'Seu nome'}</h1>
+            {profile.nickname && profile.name && <p className="muted small">{profile.name}</p>}
             <div className="row" style={{ gap: 6, marginTop: 4 }}>
               {profile.username && <span className="muted">@{profile.username}</span>}
               {sign && <span className="chip pink">{signGlyph(sign)} {sign}</span>}
             </div>
           </div>
-          <button className="btn ghost sm" onClick={() => setEdit(true)}>Editar perfil</button>
+          <div className="row" style={{ gap: 6 }}>
+            <button className="btn ghost sm" onClick={() => setEdit(true)}>Editar perfil</button>
+            <button className="btn ghost sm" onClick={personalize}><Icon name="sparkle" size={16} /> Personalizar</button>
+          </div>
         </div>
         {profile.bio && <p style={{ marginTop: 14, whiteSpace: 'pre-wrap' }}>{profile.bio}</p>}
         <div className="stat" style={{ marginTop: 16 }}>
@@ -174,6 +179,8 @@ function EditProfile({ open, onClose, profile, updateProfile }) {
         <UploadButton folder="perfil" className="btn ghost sm" onDone={(p) => { const old = profile.avatar_path; updateProfile({ avatar_path: p }); removeFile(old); }}><Icon name="camera" size={16} /> Foto de perfil</UploadButton></div>
       <label className="lbl" htmlFor="pn">Nome</label>
       <AutoText id="pn" value={profile.name} onSave={(name) => updateProfile({ name })} />
+      <label className="lbl" htmlFor="pnk">Como quer ser chamada</label>
+      <AutoText id="pnk" value={profile.nickname} placeholder="Apelido" onSave={(nickname) => updateProfile({ nickname })} />
       <label className="lbl" htmlFor="pu">Nome de usuário</label>
       <AutoText id="pu" value={profile.username} placeholder="sem @" onSave={(u) => updateProfile({ username: u.replace(/[^a-zA-Z0-9_.]/g, '').toLowerCase() })} />
       <label className="lbl" htmlFor="pb">Bio</label>
@@ -183,6 +190,14 @@ function EditProfile({ open, onClose, profile, updateProfile }) {
         <div style={{ flex: 1 }}><label className="lbl" htmlFor="ps">Signo</label><select id="ps" value={profile.sign || ''} onChange={(e) => updateProfile({ sign: e.target.value || null })}><option value="">Escolher</option>{SIGNS.map(([n, g]) => <option key={n} value={n}>{g} {n}</option>)}</select></div>
       </div>
       <p className="muted small" style={{ marginTop: 8 }}>O signo é preenchido sozinho quando você informa o aniversário.</p>
+      <span className="lbl">Cor do app</span>
+      <div className="theme-grid" style={{ marginTop: 0 }}>
+        {THEMES.map(([id, label, c1, c2]) => (
+          <button key={id} type="button" className={(profile.theme || 'rosa') === id ? 'on' : ''} aria-pressed={(profile.theme || 'rosa') === id} onClick={() => updateProfile({ theme: id })}>
+            <i style={{ background: `linear-gradient(135deg, ${c1}, ${c2})` }} />{label}
+          </button>
+        ))}
+      </div>
       <button className="btn full" onClick={onClose}>Pronto</button>
     </Sheet>
   );

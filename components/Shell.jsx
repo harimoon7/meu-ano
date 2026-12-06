@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { supabase, configured } from '@/lib/supabase';
 import { AppCtx } from '@/lib/hooks';
 import { Icon } from './ui';
+import Onboarding from './Onboarding';
 
 export const NAV_MAIN = [
   ['/', 'Hoje', 'sun'],
@@ -58,13 +59,17 @@ export default function Shell({ children }) {
     toast(isPinned(type, id) ? 'Removido do perfil' : 'Fixado no seu perfil');
   }, [profile, isPinned, updateProfile, toast]);
 
+  useEffect(() => { if (profile?.theme) document.documentElement.dataset.theme = profile.theme; }, [profile?.theme]);
+  const [redo, setRedo] = useState(false);
+
   if (!configured) return <Setup />;
   if (session === undefined) return <div className="splash"><div className="blob" /><p>Meu Ano</p></div>;
   if (!session) return <Login />;
 
   const active = (h) => (h === '/' ? path === '/' : path.startsWith(h));
   return (
-    <AppCtx.Provider value={{ user: session.user, profile, updateProfile, toast, isPinned, togglePin }}>
+    <AppCtx.Provider value={{ user: session.user, profile, updateProfile, toast, isPinned, togglePin, personalize: () => setRedo(true) }}>
+      {profile && (!profile.onboarded || redo) && <Onboarding profile={profile} updateProfile={updateProfile} onDone={() => { setRedo(false); window.location.reload(); }} />}
       <div className="app">
         <aside className="side">
           <Link href="/" className="brand"><span className="brand-dot" />Meu Ano</Link>
