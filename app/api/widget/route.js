@@ -11,14 +11,16 @@ export async function GET(req) {
   const url = new URL(req.url);
   const token = url.searchParams.get('token') || '';
   if (!/^[a-f0-9]{24,64}$/.test(token)) return json({ error: 'Endereço do widget inválido.' }, 401);
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: 'Falta SUPABASE_SERVICE_ROLE_KEY na Vercel.' }, 500);
+  const secret = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const sbUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!secret || !sbUrl) return json({ error: 'Faltam as chaves do Supabase na Vercel.' }, 500);
 
   let tz = url.searchParams.get('tz') || 'America/Sao_Paulo';
   let day;
   try { day = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
   catch { tz = 'America/Sao_Paulo'; day = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
 
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const sb = createClient(sbUrl, secret, { auth: { persistSession: false } });
   const { data: p } = await sb.from('profiles').select('id,name').eq('widget_token', token).maybeSingle();
   if (!p) return json({ error: 'Endereço do widget não encontrado. Gere um novo no perfil.' }, 401);
 
