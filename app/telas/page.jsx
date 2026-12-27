@@ -5,6 +5,8 @@ import { useRows, useLocal } from '@/lib/hooks';
 import { addMonth, avg, fmt, MESC, today } from '@/lib/dates';
 import { COUNTRIES, KIND_MIN, KINDS, MSTATUS, MSTATUS_COLOR } from '@/lib/constants';
 import { addEpisodes, episodesOf, epSeen, epTotal, hours, isMovie, minutesOf, progressOf } from '@/lib/watch';
+import { Filter, match } from '@/components/Tags';
+import CatalogSearch from '@/components/CatalogSearch';
 import { CharAvatar, Cover, Empty, Icon, PageHead, Seg, Sheet, UploadButton } from '@/components/ui';
 
 const kindLabel = (k) => (KINDS.find((x) => x[0] === k) || [, 'Outro'])[1];
@@ -18,18 +20,17 @@ export default function Telas() {
   const [kind, setKind] = useState('todos');
   const [sort, setSort] = useLocal('telas-sort', 'recentes');
   const [view, setView] = useLocal('telas-view', 'lista');
-  const [q, setQ] = useState('');
+  const [f, setF] = useState({ q: '', tag: '' });
   const [add, setAdd] = useState(false);
   const all = media || [];
 
   const counts = useMemo(() => { const c = { todos: all.length, fav: all.filter((m) => m.favorite).length }; MSTATUS.forEach(([s]) => { c[s] = all.filter((m) => m.status === s).length; }); return c; }, [all]);
   const list = useMemo(() => {
-    const k = q.trim().toLowerCase();
     const l = all.filter((m) => (kind === 'todos' || m.kind === kind) && (st === 'todos' || (st === 'fav' ? m.favorite : m.status === st))
-      && (!k || [m.title, m.country, m.genres, m.platform].join(' ').toLowerCase().includes(k)));
+      && match(f, m.tags, m.title, m.country, m.genres, m.platform));
     const by = { titulo: (a, b) => a.title.localeCompare(b.title), nota: (a, b) => (+b.rating || 0) - (+a.rating || 0), progresso: (a, b) => progressOf(b) - progressOf(a), horas: (a, b) => minutesOf(b) - minutesOf(a) };
     return by[sort] ? l.slice().sort(by[sort]) : l;
-  }, [all, kind, st, q, sort]);
+  }, [all, kind, st, f, sort]);
 
   return (
     <div className="stack">
@@ -47,7 +48,7 @@ export default function Telas() {
         ))}
       </div>
       <div className="row">
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar título, país, gênero" aria-label="Buscar" style={{ flex: '1 1 220px' }} />
+        <div style={{ flex: '1 1 260px' }}><Filter f={f} onChange={setF} placeholder="Buscar título, país, gênero" /></div>
         <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Tipo" style={{ flex: '0 1 150px' }}><option value="todos">Todos os tipos</option>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Ordenar" style={{ flex: '0 1 150px' }}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <Seg value={view} onChange={setView} options={[['lista', 'Lista'], ['grade', 'Pôsteres']]} />
@@ -175,7 +176,7 @@ function Stats({ all, logs }) {
 }
 
 function MediaForm({ open, onClose, onSave }) {
-  const blank = { title: '', kind: 'dorama', status: 'assistindo', year: '', country: '', episodes_total: '', episodes_watched: '', ep_minutes: '', platform: '', cover_path: null };
+  const blank = { title: '', kind: 'dorama', status: 'assistindo', year: '', country: '', episodes_total: '', episodes_watched: '', ep_minutes: '', platform: '', cover_path: null, genres: null, seasons: null, synopsis: null, source_ref: null };
   const [f, setF] = useState(blank);
   const set = (p) => setF({ ...f, ...p });
   const movie = f.kind === 'filme';
@@ -185,7 +186,7 @@ function MediaForm({ open, onClose, onSave }) {
     let watched = movie ? (f.status === 'visto' ? 1 : 0) : +f.episodes_watched || 0;
     if (!movie && f.status === 'visto' && total) watched = total;
     onSave({
-      title: f.title.trim(), kind: f.kind, status: f.status, year: +f.year || null, country: f.country || null, platform: f.platform.trim() || null, cover_path: f.cover_path,
+      title: f.title.trim(), kind: f.kind, status: f.status, year: +f.year || null, country: f.country || null, platform: f.platform.trim() || null, cover_path: f.cover_path, genres: f.genres, seasons: movie ? null : f.seasons, synopsis: f.synopsis, source_ref: f.source_ref,
       episodes_total: total, episodes_watched: watched, ep_minutes: +f.ep_minutes || null,
       started_on: f.status === 'quero' ? null : today(), finished_on: f.status === 'visto' ? today() : null,
     });
@@ -194,6 +195,7 @@ function MediaForm({ open, onClose, onSave }) {
   return (
     <Sheet open={open} onClose={onClose} title="Adicionar à lista">
       <form onSubmit={submit}>
+        <CatalogSearch type="tela" onPick={(x) => setF((o) => ({ ...o, title: x.title, kind: x.kind, year: x.year || '', country: x.country || '', episodes_total: x.episodes_total || '', ep_minutes: x.ep_minutes || '', platform: x.platform || '', cover_path: x.cover, genres: x.genres, seasons: x.seasons, synopsis: x.synopsis, source_ref: x.ref }))} />
         <div className="row nowrap" style={{ alignItems: 'flex-start' }}>
           <div style={{ width: 96, flex: 'none' }}><Cover path={f.cover_path} title={f.title || 'Capa'} /></div>
           <div style={{ flex: 1 }}>

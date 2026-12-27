@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/lib/hooks';
-import { applyStyle, contrast, isHex, PRESETS, resolveStyle, STYLES } from '@/lib/theme';
-import { Bar, Face, Icon, PageHead, Ring } from '@/components/ui';
+import { applyStyle, contrast, FONTS, fontCss, isHex, SIZES, PRESETS, resolveStyle, STYLES } from '@/lib/theme';
+import Link from 'next/link';
+import { Seg, Bar, Face, Icon, PageHead, Ring } from '@/components/ui';
 
 const FIELDS = [
   ['primary', 'Cor principal', 'botões, destaques e ícones'],
@@ -34,21 +35,31 @@ export default function Personalizar() {
 
   return (
     <div className="stack">
-      <PageHead title="Cores e estilo" sub="Deixe o app do seu jeito. Tudo é salvo sozinho." >
-        <button className="btn ghost" onClick={() => { setSt({ ...PRESETS[0], look: 'fofo' }); toast('Voltei para as cores originais'); }}>Restaurar padrão</button>
+      <PageHead title="Cores, letras e estilo" sub="Deixe o app do seu jeito. Tudo é salvo sozinho." >
+        <button className="btn ghost" onClick={() => { setSt(resolveStyle(null)); toast('Voltei para o visual original'); }}>Restaurar padrão</button>
       </PageHead>
 
       <section className="card">
         <h2>Paletas prontas</h2>
         <div className="preset-grid" style={{ marginTop: 12 }}>
           {PRESETS.map((p) => (
-            <button key={p.id} className={'preset' + (st.id === p.id ? ' on' : '')} style={{ background: p.card, color: p.text }} onClick={() => set({ ...p, look: st.look })}>
+            <button key={p.id} className={'preset' + (st.id === p.id ? ' on' : '')} style={{ background: p.card, color: p.text }} onClick={() => setSt({ ...st, ...p })}>
               <span className="sw5">{[p.primary, p.secondary, p.bg, p.text].map((c, i) => <span key={i} style={{ background: c }} />)}</span>
               {p.name}
             </button>
           ))}
         </div>
       </section>
+
+      <section className="card">
+        <h2>Letras</h2>
+        {[['title', 'Fonte dos títulos'], ['body', 'Fonte dos textos']].map(([k, l]) => <div key={k}><span className="lbl">{l}</span><div className="fontgrid">
+          {k === 'title' && <button className={st.title ? '' : 'on'} aria-pressed={!st.title} onClick={() => setSt({ ...st, title: null })}><b>Aa</b>Do estilo</button>}
+          {FONTS.map(([id, n]) => <button key={id} className={st[k] === id ? 'on' : ''} aria-pressed={st[k] === id} style={{ fontFamily: fontCss(id) }} onClick={() => setSt({ ...st, [k]: id })}><b>Aa</b>{n}</button>)}</div></div>)}
+        <span className="lbl">Tamanho da letra</span><Seg value={String(st.size)} onChange={(v) => setSt({ ...st, size: +v })} options={SIZES.map(([v, l]) => [String(v), l])} />
+        <p style={{ marginTop: 12 }}>Assim ficam os seus textos: bebi 1,2 L de água e li 30 páginas.</p>
+      </section>
+      <Link href="/widget" className="card soft row between nowrap" style={{ textDecoration: 'none' }}><span><b>Widget do iPhone</b><br /><span className="muted small">Cores, letra e conteúdo do widget são escolhidos à parte.</span></span><Icon name="right" size={20} /></Link>
 
       <div className="grid2">
         <section className="card">

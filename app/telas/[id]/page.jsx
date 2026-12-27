@@ -5,8 +5,10 @@ import { useParams, useRouter } from 'next/navigation';
 import { useApp, useRows } from '@/lib/hooks';
 import { fmt, shortDate, today } from '@/lib/dates';
 import { COUNTRIES, KIND_MIN, KINDS, MSTATUS, MSTATUS_COLOR, PRIORITY } from '@/lib/constants';
-import { addEpisodes, epMin, episodesOf, epSeen, epTotal, hours, isMovie, minutesOf, progressOf, startRewatch } from '@/lib/watch';
+import { addEpisodes, addMinutes, epMin, episodesOf, epSeen, epTotal, hours, isMovie, minutesOf, progressOf, startRewatch } from '@/lib/watch';
 import { removeFile } from '@/lib/storage';
+import { TagPicker } from '@/components/Tags';
+import CatalogSearch from '@/components/CatalogSearch';
 import { AutoText, CharAvatar, ConfirmButton, Cover, Empty, Icon, Img, Lightbox, Seg, Sheet, Stars, UploadButton } from '@/components/ui';
 
 export default function Tela() {
@@ -17,6 +19,7 @@ export default function Tela() {
   const m = (rows || [])[0];
   const [logs, L] = useRows('watch_logs', { eq: { media_id: id }, order: 'day' });
   const [tab, setTab] = useState('sobre');
+  const [find, setFind] = useState(false);
   useEffect(() => { const h = window.location.hash.slice(1); if (['sobre', 'episodios', 'personagens', 'imagens', 'historico'].includes(h)) setTab(h); }, []);
 
   if (!rows) return <p className="muted">Carregando…</p>;
@@ -30,7 +33,7 @@ export default function Tela() {
       <section className="detail-top">
         <div>
           <Cover path={m.cover_path} title={m.title} />
-          <div style={{ marginTop: 10 }}><UploadButton folder="telas" className="btn ghost sm" onDone={(p) => { const old = m.cover_path; up({ cover_path: p }); removeFile(old); }}><Icon name="camera" size={16} /> Trocar pôster</UploadButton></div>
+          <div style={{ marginTop: 10 }}><UploadButton folder="telas" className="btn ghost sm" onDone={(p) => { const old = m.cover_path; up({ cover_path: p }); removeFile(old); }}><Icon name="camera" size={16} /> Trocar pôster</UploadButton> <button className="btn ghost sm" onClick={() => setFind(true)}><Icon name="search" size={16} /> Buscar ficha</button></div>
         </div>
         <div className="stack">
           <AutoText className="title-input" value={m.title} onSave={(title) => title.trim() && up({ title: title.trim() })} />
@@ -51,6 +54,8 @@ export default function Tela() {
         </div>
       </section>
 
+      {m.synopsis && <details className="card"><summary>Sinopse{m.seasons ? ` · ${m.seasons} ${m.seasons === 1 ? 'temporada' : 'temporadas'}` : ''}</summary><p style={{ marginTop: 10 }}>{m.synopsis}</p></details>}
+      <Sheet open={find} onClose={() => setFind(false)} title="Buscar ficha"><CatalogSearch type="tela" initial={m.title} onPick={(x) => { up({ kind: x.kind, year: x.year || m.year, country: x.country || m.country, episodes_total: x.episodes_total || m.episodes_total, ep_minutes: x.ep_minutes || m.ep_minutes, genres: m.genres || x.genres, platform: m.platform || x.platform, cover_path: m.cover_path || x.cover, seasons: x.seasons, synopsis: x.synopsis || m.synopsis, source_ref: x.ref }); setFind(false); }} /></Sheet>
       <Seg value={tab} onChange={(t) => { setTab(t); history.replaceState(null, '', '#' + t); }} options={tabs} />
 
       {tab === 'sobre' && (
@@ -61,6 +66,7 @@ export default function Tela() {
               <div style={{ flex: 1 }}><label className="lbl">País</label><select value={m.country || ''} onChange={(e) => up({ country: e.target.value || null })}><option value="">—</option>{COUNTRIES.map((c) => <option key={c}>{c}</option>)}</select></div>
               <div style={{ flex: 1 }}><label className="lbl">Onde assiste</label><AutoText value={m.platform} placeholder="Netflix, Viki…" onSave={(platform) => up({ platform })} /></div>
             </div>
+            <TagPicker value={m.tags || []} onChange={(tags) => up({ tags })} />
             <label className="lbl">Gêneros (separe por vírgula)</label>
             <AutoText value={m.genres} placeholder="Romance, Comédia, Fantasia" onSave={(genres) => up({ genres })} />
             <div className="row nowrap">
@@ -239,6 +245,7 @@ function Progress({ m, M, L }) {
         {!movie && <label className="muted small" style={{ flex: 1 }}>Total de episódios<input type="number" min="0" inputMode="numeric" value={m.episodes_total || ''} onChange={(e) => up({ episodes_total: +e.target.value || null })} /></label>}
         <label className="muted small" style={{ flex: 1 }}>{movie ? 'Duração (min)' : 'Min. por episódio'}<input type="number" min="1" inputMode="numeric" value={m.ep_minutes || ''} placeholder={String(KIND_MIN[m.kind] || 40)} onChange={(e) => up({ ep_minutes: +e.target.value || null })} /></label>
       </div>
+      {!(movie && seen && m.status !== 'reassistindo') && <Partial m={m} M={M} L={L} />}
       <div className="row between" style={{ marginTop: 10 }}>
         <span className="small"><b>{hours(minutesOf(m))}</b> <span className="muted">assistidas{m.rewatches ? ` · reassistiu ${m.rewatches}×` : ''}</span></span>
         {movie && !seen && m.status !== 'visto' && <button className="btn sm" onClick={() => addEpisodes(m, 1, M, L)}>Marcar como visto</button>}
@@ -246,6 +253,12 @@ function Progress({ m, M, L }) {
       </div>
     </div>
   );
+}
+
+/** Parou no meio: guarda quantos minutos já viu deste filme ou episódio. */
+function Partial({ m, M, L }) {
+  const [n, setN] = useState('');
+  return <form className="row nowrap" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); if (+n > 0) addMinutes(m, Math.round(+n), M, L); setN(''); }}><input type="number" min="1" inputMode="numeric" value={n} onChange={(e) => setN(e.target.value)} placeholder={m.minutes_in ? `Já viu ${m.minutes_in} de ${epMin(m)} min` : 'Parou no meio? Minutos vistos'} aria-label="Minutos vistos" /><button className="btn ghost">Somar</button></form>;
 }
 
 function History({ m, logs, L }) {
@@ -261,7 +274,7 @@ function History({ m, logs, L }) {
       {list.map((l) => (
         <div key={l.id} className="row between nowrap" style={{ padding: '10px 0', borderTop: '1px dashed var(--line)' }}>
           <span><b>{shortDate(l.day)}</b> <span className="muted small">{l.day.slice(0, 4)}</span></span>
-          <span className="small">{isMovie(m) ? 'filme' : `${l.episodes > 0 ? '+' : ''}${l.episodes} ep`} · {hours(l.minutes)}</span>
+          <span className="small">{isMovie(m) ? (l.episodes ? 'filme' : 'parte do filme') : !l.episodes ? 'parte do episódio' : `${l.episodes > 0 ? '+' : ''}${l.episodes} ep`} · {hours(l.minutes)}</span>
           <ConfirmButton onConfirm={() => L.remove(l.id)}>×</ConfirmButton>
         </div>
       ))}

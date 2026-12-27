@@ -7,6 +7,8 @@ import { addDays, addMonth, daysInMonth, DOW, longDate, monthEnd, pad, parse, to
 import { AutoText, Bar, Empty, Face, Icon, MOODC, MOODS, Ring } from '@/components/ui';
 import { NAV_DAY } from '@/components/Shell';
 import { areaMeta } from '@/lib/constants';
+import { toggleTodo } from '@/lib/todos';
+import { actOf, foodOf, HAIR, hairSchedule, isGymHabit, isWaterHabit, liters, syncHabit, useWater } from '@/lib/health';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 
@@ -47,11 +49,12 @@ export default function Hoje() {
 
       <div className="hoje2">
         <div className="stack">
+          <CarePlan sel={sel} />
           <section className="card">
             <div className="row between"><h2>Check-in</h2><span className="chip">{D.doneCount(sel)} de {D.habits.length}</span></div>
             {D.loading ? <p className="muted" style={{ marginTop: 12 }}>Carregando…</p> : D.habits.length === 0
               ? <Empty icon="leaf">Nenhum hábito ainda. <Link href="/habitos">Criar o primeiro</Link></Empty>
-              : <div style={{ marginTop: 8 }}>{D.habits.map((h) => <HabitRow key={h.id} h={h} k={sel} D={D} />)}</div>}
+              : <div style={{ marginTop: 8 }}>{D.habits.map((h) => (isWaterHabit(h) && h.kind === 'count' ? <WaterRow key={h.id + sel} h={h} k={sel} D={D} /> : <HabitRow key={h.id} h={h} k={sel} D={D} />))}</div>}
           </section>
 
           <section className="card">
@@ -75,6 +78,41 @@ export default function Hoje() {
         </div>
 
         <CalendarCard cm={cm} setCm={setCm} sel={sel} pick={pick} D={D} />
+      </div>
+    </div>
+  );
+}
+
+/** Cuidado com o cabelo do dia e metas de atividade da semana. */
+function CarePlan({ sel }) {
+  const { user, profile } = useApp();
+  const ws = weekStart(sel);
+  const [goals] = useRows('activity_goals', { order: 'created_at', asc: true });
+  const [acts, A] = useRows('activities', { gte: { day: ws }, lte: { day: addDays(ws, 6) }, order: 'day' });
+  const [hair] = useRows('hair_logs', { order: 'day' });
+  if (!goals || !acts || !hair) return null;
+  const log = hair.find((h) => h.day === sel), plan = hairSchedule(profile?.hair_plan, hair, today()), kind = log?.kind || plan.next[sel];
+  if (!goals.length && !kind) return null;
+  const did = async (k) => { if (await A.insert({ day: sel, kind: k })) if (k === 'academia') syncHabit(user.id, sel, isGymHabit, () => 1); };
+  return (
+    <section className="card"><h2>Cuidados e atividades</h2><div className="day-sum">
+      {kind && HAIR[kind] && <Link href="/cabelo" className="sum-item care"><span className="bub" style={{ background: HAIR[kind][1] }}><Icon name={log ? 'check' : 'hair'} size={18} /></span><div><b>{HAIR[kind][0]}</b><small>{log ? 'Cuidado feito' : plan.moved?.to === sel ? 'Remarcado do último dia de cuidado' : profile?.hair_plan?.products?.[kind] || 'Cronograma capilar'}</small></div><Icon name="right" size={18} /></Link>}
+      {goals.map((g) => { const [, l, icon] = actOf(g.kind), n = acts.filter((a) => a.kind === g.kind).length, ok = n >= g.per_week, today_ = acts.some((a) => a.kind === g.kind && a.day === sel);
+        return <div key={g.id} className="sum-item care"><span className="bub" style={{ background: '#ff7a8a' }}><Icon name={ok ? 'check' : icon} size={18} /></span><div><b>{l}</b><small>{n} de {g.per_week} na semana{ok ? ' · meta cumprida' : ''}</small></div>{sel <= today() && !today_ ? <button className="btn sm" onClick={() => did(g.kind)}>Fiz</button> : <span className="small muted">{today_ ? 'feito' : ''}</span>}</div>; })}
+    </div></section>
+  );
+}
+
+function WaterRow({ h, k, D }) {
+  const W = useWater(k, (calc) => D.setValue(h, k, calc(h)));
+  if (W.ready && !W.rows.length && D.value(h, k) > 0) return <HabitRow h={h} k={k} D={D} />; // dias antigos, contados em copos
+  return (
+    <div className="hab">
+      <Ring p={W.total / W.goal} size={46} stroke={5} />
+      <div><Link href="/agua"><b>{h.name}</b></Link><div className="muted small">{liters(W.total)} de {liters(W.goal)}</div><div style={{ marginTop: 6 }}><Bar p={W.total / W.goal} /></div></div>
+      <div className="cnt">
+        <button onClick={W.undo} disabled={!W.rows.length} aria-label="Desfazer último copo"><Icon name="minus" size={18} /></button>
+        <button className="wplus" onClick={() => W.add(250)} disabled={!W.ready} aria-label="Mais 250 ml de água">+250 ml</button>
       </div>
     </div>
   );
@@ -106,7 +144,7 @@ function HabitRow({ h, k, D }) {
 
 function Todos({ sel, D }) {
   const [t, setT] = useState('');
-  const list = D.todosOf(sel);
+  const list = D.todosOf(sel).filter((x) => x.kind !== 'nota');
   const add = (e) => { e.preventDefault(); const title = t.trim(); if (!title) return; D.T.insert({ day: sel, title }); setT(''); };
   return (
     <section className="card">
@@ -115,8 +153,8 @@ function Todos({ sel, D }) {
         {list.length === 0 && <p className="muted small">Nada marcado para este dia.</p>}
         {list.map((x) => (
           <div key={x.id} className={'todo' + (x.done ? ' done' : '')}>
-            <input type="checkbox" checked={x.done} onChange={() => D.T.update(x.id, { done: !x.done })} aria-label={`Concluir ${x.title}`} />
-            <span>{x.title}</span>
+            <input type="checkbox" checked={x.done} onChange={() => toggleTodo(D.T, x)} aria-label={`Concluir ${x.title}`} />
+            <span>{x.time ? <b>{x.time} </b> : null}{x.title}{x.moved && x.orig_day ? <small className="muted"> · remarcada</small> : null}</span>
             <button className="icon-btn" style={{ width: 36, minHeight: 36 }} onClick={() => D.T.remove(x.id)} aria-label="Remover tarefa"><Icon name="x" size={16} /></button>
           </div>
         ))}
@@ -137,18 +175,23 @@ const KIND = {
   estudo: { icon: 'cap', color: '#6c7ae0', label: 'Estudos' },
   leitura: { icon: 'book', color: '#e07a9a', label: 'Leitura' },
   tela: { icon: 'film', color: '#ff8f5c', label: 'Filmes e séries' },
+  treino: { icon: 'run', color: '#ff7a8a', label: 'Atividades' },
+  cabelo: { icon: 'hair', color: '#4fb0e8', label: 'Cabelo' },
 };
 
 function useMonthExtras(from, to) {
   const [ss] = useRows('study_sessions', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
   const [rl] = useRows('reading_logs', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
   const [ep] = useRows('watch_logs', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
+  const [ac] = useRows('activities', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
+  const [fd] = useRows('food_logs', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
+  const [hr] = useRows('hair_logs', { gte: { day: from }, lte: { day: to }, order: 'day', asc: true });
   const [subjects] = useRows('subjects', { select: 'id,name,color', order: 'name', asc: true });
   const [books] = useRows('books', { select: 'id,title', order: 'title', asc: true });
   const [media] = useRows('media', { select: 'id,title', order: 'title', asc: true });
   const by = (rows, col) => { const m = {}; (rows || []).forEach((r) => { (m[r[col]] ||= []).push(r); }); return m; };
   const idx = (rows) => Object.fromEntries((rows || []).map((r) => [r.id, r]));
-  return { study: by(ss, 'day'), read: by(rl, 'day'), eps: by(ep, 'day'), subj: idx(subjects), book: idx(books), med: idx(media) };
+  return { study: by(ss, 'day'), read: by(rl, 'day'), eps: by(ep, 'day'), acts: by(ac, 'day'), hair: by(hr, 'day'), food: by(fd, 'day'), subj: idx(subjects), book: idx(books), med: idx(media) };
 }
 
 /** Lista do que aconteceu num dia, cada item com ícone e cor da área. */
@@ -182,6 +225,9 @@ function itemsOf(k, D, X, locked) {
     const n = ep.reduce((a, e) => a + e.episodes, 0), min = ep.reduce((a, e) => a + e.minutes, 0);
     if (n > 0) out.push({ key: 'e', icon: 'film', color: KIND.tela.color, group: 'tela', title: `Assistiu ${hm(min)}`, sub: `${n} ${n === 1 ? 'episódio/filme' : 'episódios/filmes'} · ${names.join(', ')}` });
   }
+  (X.acts[k] || []).forEach((a) => { const [, l, icon] = actOf(a.kind); out.push({ key: 'a' + a.id, icon, color: KIND.treino.color, group: 'treino', title: l, sub: [a.minutes ? hm(a.minutes) : null, a.distance_km ? `${(+a.distance_km).toLocaleString('pt-BR')} km` : null].filter(Boolean).join(' · ') }); });
+  (X.food[k] || []).forEach((r) => out.push({ key: 'f' + r.id, icon: 'food', color: '#ff8f5c', group: 'comida', title: r.title || foodOf(r.kind)[1], sub: (r.reasons || []).join(', ') }));
+  (X.hair[k] || []).forEach((r) => out.push({ key: 'hr', icon: 'hair', color: HAIR[r.kind]?.[1] || KIND.cabelo.color, group: 'cabelo', title: HAIR[r.kind]?.[0] || 'Cabelo', sub: r.products || 'Cronograma capilar' }));
   return out;
 }
 
@@ -223,7 +269,7 @@ function CalendarCard({ cm, setCm, sel, pick, D }) {
         </div>
         <div className="area-legend">
           {usedAreas.map((a) => <span key={a}><i style={{ background: areaMeta(a).color }}><Icon name={areaMeta(a).icon} /></i>{a}</span>)}
-          {['diario', 'estudo', 'leitura', 'tela'].map((g) => <span key={g}><i style={{ background: KIND[g].color }}><Icon name={KIND[g].icon} /></i>{KIND[g].label}</span>)}
+          {['diario', 'estudo', 'leitura', 'tela', 'treino', 'cabelo'].map((g) => <span key={g}><i style={{ background: KIND[g].color }}><Icon name={KIND[g].icon} /></i>{KIND[g].label}</span>)}
         </div>
         {sel !== today() && <button className="btn ghost full" style={{ marginTop: 12 }} onClick={() => pick(today())}>Voltar para hoje</button>}
       </section>

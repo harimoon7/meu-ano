@@ -5,18 +5,20 @@ import { usePathname } from 'next/navigation';
 import { supabase, configured } from '@/lib/supabase';
 import { AppCtx } from '@/lib/hooks';
 import { applyStyle } from '@/lib/theme';
-import { signGlyph, signOf } from '@/lib/dates';
+import { signGlyph, signOf, today } from '@/lib/dates';
 import { Icon, Img } from './ui';
 import Onboarding from './Onboarding';
 
 export const NAV_GROUPS = [
-  ['Meu dia', [['/', 'Hoje', 'sun'], ['/habitos', 'Hábitos', 'leaf'], ['/humor', 'Humor', 'smile'], ['/diario', 'Diário', 'pen']]],
-  ['Objetivos', [['/metas', 'Metas do ano', 'target'], ['/vida', 'Áreas da vida', 'wheel'], ['/estudos', 'Estudos', 'cap']]],
+  ['Meu dia', [['/', 'Hoje', 'sun'], ['/planner', 'Planner', 'cal'], ['/tarefas', 'Tarefas', 'check'], ['/habitos', 'Hábitos', 'leaf'], ['/humor', 'Humor e bem-estar', 'smile'], ['/diario', 'Diário', 'pen']]],
+  ['Corpo e cuidado', [['/treino', 'Metas de atividade', 'dumbbell'], ['/agua', 'Água', 'drop'], ['/alimentacao', 'Alimentação', 'food'], ['/corpo', 'Peso e medidas', 'scale'], ['/cabelo', 'Cronograma capilar', 'hair']]],
+  ['Objetivos', [['/metas', 'Metas do ano', 'target'], ['/desejos', 'Lista de desejos', 'heart'], ['/vida', 'Áreas da vida', 'wheel'], ['/estudos', 'Estudos', 'cap']]],
   ['Cultura', [['/livros', 'Livros', 'book'], ['/telas', 'Filmes e séries', 'film']]],
-  ['Eu', [['/perfil', 'Perfil', 'user'], ['/personalizar', 'Cores e estilo', 'palette']]],
+  ['Eu', [['/avisos', 'Avisos', 'bell'], ['/etiquetas', 'Etiquetas', 'tag'], ['/perfil', 'Perfil', 'user'], ['/conta', 'Conta e senha', 'lock'], ['/widget', 'Widget do iPhone', 'grid'], ['/personalizar', 'Cores e letras', 'palette']]],
 ];
-export const NAV_DAY = [['/habitos', 'Hábitos', 'leaf'], ['/humor', 'Humor', 'smile'], ['/metas', 'Metas', 'target'], ['/vida', 'Áreas da vida', 'wheel']];
-const TAB = [['/', 'Hoje', 'sun'], ['/diario', 'Diário', 'pen'], ['/estudos', 'Estudos', 'cap'], ['/livros', 'Livros', 'book']];
+export const NAV_DAY = [['/agua', 'Água', 'drop'], ['/treino', 'Atividades', 'dumbbell'], ['/alimentacao', 'Comida', 'food'], ['/cabelo', 'Cabelo', 'hair'], ['/tarefas', 'Tarefas', 'check'], ['/diario', 'Diário', 'pen'], ['/livros', 'Livros', 'book'], ['/telas', 'Séries', 'film']];
+const TAB = [['/', 'Hoje', 'sun'], ['/planner', 'Planner', 'cal'], ['/habitos', 'Hábitos', 'leaf'], ['/humor', 'Humor', 'smile']];
+const uid = (s) => s?.user?.id;
 
 export default function Shell({ children }) {
   const [session, setSession] = useState(undefined);
@@ -25,6 +27,7 @@ export default function Shell({ children }) {
   const [menu, setMenu] = useState(false);
   const [redo, setRedo] = useState(false);
   const [recovering, setRecovering] = useState(false);
+  const [ready, setReady] = useState(false);
   const path = usePathname();
 
   const toast = useCallback((t) => { setMsg(t); clearTimeout(window.__toastT); window.__toastT = setTimeout(() => setMsg(''), 4000); }, []);
@@ -48,6 +51,25 @@ export default function Shell({ children }) {
   }, [session]);
 
   useEffect(() => { if (profile) applyStyle(profile.style); }, [profile?.style]); // eslint-disable-line react-hooks/exhaustive-deps
+  // o que não foi feito é remarcado para hoje antes de as telas abrirem
+  useEffect(() => {
+    if (!uid(session)) { setReady(false); return; }
+    (async () => {
+      try {
+        const t = today();
+        const { data: p } = await supabase.from('profiles').select('auto_move').eq('id', uid(session)).maybeSingle();
+        if (p && p.auto_move) {
+          const { data } = await supabase.from('todos').select('id,day,orig_day,moved').eq('done', false).eq('kind', 'tarefa').lt('day', t);
+          await Promise.all((data || []).map((x) => supabase.from('todos').update({ day: t, orig_day: x.orig_day || x.day, moved: (x.moved || 0) + 1 }).eq('id', x.id).eq('day', x.day)));
+        }
+      } finally { setReady(true); }
+    })();
+  }, [uid(session)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // app deixado aberto de um dia para o outro: recarrega ao voltar
+  useEffect(() => {
+    const d = today(), f = () => { if (document.visibilityState === 'visible' && today() !== d) window.location.reload(); };
+    document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
+  }, []);
   useEffect(() => { setMenu(false); }, [path]);
 
   const updateProfile = useCallback(async (patch) => {
@@ -64,6 +86,12 @@ export default function Shell({ children }) {
     toast(isPinned(type, id) ? 'Removido do perfil' : 'Fixado no seu perfil');
   }, [profile, isPinned, updateProfile, toast]);
 
+  const signOut = async () => {
+    // quem sai da conta deixa de receber os avisos neste aparelho
+    try { const reg = await navigator.serviceWorker?.getRegistration(), s = await reg?.pushManager?.getSubscription(); if (s) { await fetch('/api/push', { method: 'DELETE', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: s.endpoint }) }); await s.unsubscribe(); } } catch {}
+    supabase.auth.signOut();
+  };
+
   if (!configured) return <Setup />;
   if (session === undefined) return <div className="splash"><div className="blob" /><p>Meu Ano</p></div>;
   if (recovering) return <NewPassword onDone={() => { setRecovering(false); toast('Senha alterada!'); }} />;
@@ -74,7 +102,7 @@ export default function Shell({ children }) {
   const sign = profile?.sign || signOf(profile?.birthday);
 
   return (
-    <AppCtx.Provider value={{ user: session.user, profile, updateProfile, toast, isPinned, togglePin, personalize: () => setRedo(true) }}>
+    <AppCtx.Provider value={{ signOut, user: session.user, profile, updateProfile, toast, isPinned, togglePin, personalize: () => setRedo(true) }}>
       {profile && (!profile.onboarded || redo) && <Onboarding profile={profile} updateProfile={updateProfile} onDone={() => { setRedo(false); window.location.reload(); }} />}
       <div className="app">
         <aside className={'side' + (menu ? ' open' : '')} aria-label="Menu">
@@ -95,7 +123,7 @@ export default function Shell({ children }) {
               </div>
             ))}
           </nav>
-          <button className="side-out" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={18} />Sair</button>
+          <button className="side-out" onClick={signOut}><Icon name="logout" size={18} />Sair</button>
         </aside>
         {menu && <div className="scrim" onClick={() => setMenu(false)} />}
 
@@ -105,7 +133,7 @@ export default function Shell({ children }) {
           <Link href="/perfil" className="top-av" aria-label="Perfil"><Img path={profile?.avatar_path} fallback={<Icon name="user" size={20} />} /></Link>
         </header>
 
-        <main className="main"><div key={path} className="page">{children}</div></main>
+        <main className="main"><div key={path} className="page">{ready ? children : <p className="muted">Carregando…</p>}</div></main>
 
         <nav className="tabbar" aria-label="Atalhos">
           {TAB.map(([h, l, i]) => (
@@ -126,6 +154,8 @@ function Login() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
+  const [name, setName] = useState('');
+  const [see, setSee] = useState(false);
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr(''); setOk('');
     if (mode === 'esqueci') {
@@ -135,24 +165,26 @@ function Login() {
       else setOk('Se esse e-mail tiver conta, chega um link para criar uma senha nova. Veja também a caixa de spam.');
       return;
     }
+    if (mode === 'criar' && pass.length < 8) { setBusy(false); return setErr('Use uma senha com pelo menos 8 caracteres.'); }
     const fn = mode === 'entrar' ? supabase.auth.signInWithPassword : supabase.auth.signUp;
-    const { data, error } = await fn.call(supabase.auth, { email, password: pass });
+    const { data, error } = await fn.call(supabase.auth, { email, password: pass, ...(mode === 'criar' ? { options: { data: { name: name.trim() } } } : {}) });
     setBusy(false);
-    if (error) setErr(error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : error.message);
+    if (error) setErr(error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : /already registered/i.test(error.message) ? 'Esse e-mail já tem conta. Volte e entre com a sua senha.' : /weak|at least/i.test(error.message) ? 'Escolha uma senha mais forte.' : error.message);
     else if (mode === 'criar' && !data.session) setOk('Conta criada! Entre com seu e-mail e senha.');
   };
-  const titles = { entrar: 'Entrar', criar: 'Criar minha conta', esqueci: 'Enviar link' };
+  const titles = { entrar: 'Entrar', criar: 'Criar meu perfil', esqueci: 'Enviar link' };
   return (
     <div className="login">
       <div className="login-art" aria-hidden="true"><div className="blob" /><div className="blob b2" /><div className="blob b3" /></div>
       <form className="login-card" onSubmit={submit}>
-        <h1>Meu Ano</h1>
-        <p className="muted">{mode === 'esqueci' ? 'Digite seu e-mail para receber o link de nova senha.' : 'Seus hábitos, estudos, leituras, séries e memórias num lugar só.'}</p>
+        <h1>{mode === 'criar' ? 'Criar meu perfil' : 'Meu Ano'}</h1>
+        <p className="muted">{mode === 'criar' ? 'Seu progresso fica salvo e protegido por senha, em qualquer aparelho.' : mode === 'esqueci' ? 'Digite seu e-mail para receber o link de nova senha.' : 'Seus hábitos, estudos, leituras, séries e memórias num lugar só.'}</p>
+        {mode === 'criar' && <><label className="lbl" htmlFor="nm">Seu nome</label><input id="nm" autoComplete="given-name" required value={name} onChange={(e) => setName(e.target.value)} /></>}
         <label className="lbl" htmlFor="em">E-mail</label>
         <input id="em" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         {mode !== 'esqueci' && <>
           <label className="lbl" htmlFor="pw">Senha</label>
-          <input id="pw" type="password" autoComplete={mode === 'entrar' ? 'current-password' : 'new-password'} minLength={6} required value={pass} onChange={(e) => setPass(e.target.value)} />
+          <div className="pwr"><input id="pw" type={see ? 'text' : 'password'} autoComplete={mode === 'entrar' ? 'current-password' : 'new-password'} minLength={6} required value={pass} onChange={(e) => setPass(e.target.value)} /><button type="button" onClick={() => setSee(!see)} aria-label={see ? 'Esconder senha' : 'Mostrar senha'}>{see ? 'Esconder' : 'Mostrar'}</button></div>
         </>}
         {err && <p className="form-msg">{err}</p>}
         {ok && <p className="form-ok">{ok}</p>}
@@ -160,7 +192,7 @@ function Login() {
         <div className="login-links">
           {mode === 'entrar' && <button type="button" className="link-btn" onClick={() => { setMode('esqueci'); setErr(''); setOk(''); }}>Esqueci minha senha</button>}
           <button type="button" className="link-btn" onClick={() => { setMode(mode === 'entrar' ? 'criar' : 'entrar'); setErr(''); setOk(''); }}>
-            {mode === 'entrar' ? 'Ainda não tenho conta' : 'Voltar para entrar'}
+            {mode === 'entrar' ? 'Criar meu perfil' : 'Voltar para entrar'}
           </button>
         </div>
       </form>

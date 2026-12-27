@@ -41,7 +41,7 @@ App pessoal, fofo e na nuvem para **hábitos, humor, tarefas, metas do ano, áre
 
 1. Instale **Scriptable** (App Store, grátis).
 2. No Meu Ano, vá em **Perfil → Widget do iPhone → Copiar endereço**.
-3. No Scriptable, toque em **+**, cole o conteúdo de `scriptable/MeuAnoWidget.js`, troque a primeira linha (`WIDGET_URL`) pelo endereço copiado e dê o nome **Meu Ano**.
+3. No Scriptable, toque em **+**, cole o código copiado em **Widget do iPhone > Copiar meu código** (já vem com o seu endereço) e dê o nome **Meu Ano**.
 4. Na tela inicial: segure num espaço vazio → **Editar → Adicionar widget → Scriptable** → escolha o tamanho (pequeno, médio ou grande).
 5. Segure o widget → **Editar widget** → Script: **Meu Ano**.
 
@@ -69,3 +69,12 @@ O widget mostra os hábitos de hoje (com progresso de água/leitura), as tarefas
 - Regras de segurança do banco (RLS) garantem que cada conta só lê e grava as próprias linhas.
 - Fotos e GIFs ficam num bucket **privado**; o app mostra por links temporários.
 - O endereço do widget tem um código secreto; se vazar, gere outro em **Perfil → Widget do iPhone**.
+
+## v4: planner, corpo e cuidado, bem-estar, avisos e busca automática
+1. **Antes de publicar**, rode `supabase/v4.sql` no Supabase (SQL Editor). Ele só acrescenta tabelas e colunas.
+2. Publique o código na Vercel.
+3. **Depois de publicar**, rode `supabase/avisos.sql`: é o relógio que dispara as notificações a cada minuto.
+4. No iPhone, abra o app pelo ícone da Tela de Início e ative em Avisos (iOS 16.4 ou mais novo).
+5. Opcional, em Settings > Environment Variables: `TMDB_API_KEY` (filmes, séries e doramas em português, com pôster) e `GOOGLE_BOOKS_API_KEY` (mais livros).
+
+Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB. Dados de séries: TVmaze (CC BY-SA).

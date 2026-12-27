@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useRows } from '@/lib/hooks';
 import { avg, fmt, today } from '@/lib/dates';
 import { STATUS } from '@/lib/constants';
+import { Filter, match, TagPicker } from '@/components/Tags';
+import { ReminderBox } from '@/components/Reminders';
+import CatalogSearch from '@/components/CatalogSearch';
 import { AutoText, Cover, Empty, Icon, PageHead, Seg, Sheet, Stars, UploadButton, ConfirmButton, Bar } from '@/components/ui';
 
 
@@ -14,9 +17,13 @@ export default function Livros() {
   const [tab, setTab] = useState('lendo');
   const [add, setAdd] = useState(false);
   const [colOpen, setColOpen] = useState(null);
+  const [f, setF] = useState({ q: '', tag: '' });
+  const [min, setMin] = useState(0);
+  const [sort, setSort] = useState('recentes');
   const y = String(new Date().getFullYear());
 
-  const list = useMemo(() => (books || []).filter((b) => tab === 'todos' || (tab === 'fav' ? b.favorite : b.status === tab)), [books, tab]);
+  const list = useMemo(() => (books || []).filter((b) => tab === 'todos' || (tab === 'fav' ? b.favorite : b.status === tab)).filter((b) => (+b.rating || 0) >= min && match(f, b.tags, b.title, b.author, b.review))
+    .sort((a, b) => (sort === 'nota' ? (+b.rating || 0) - (+a.rating || 0) : sort === 'titulo' ? a.title.localeCompare(b.title) : 0)), [books, tab, f, min, sort]);
   const readYear = (books || []).filter((b) => b.status === 'lido' && (b.finished || '').startsWith(y)).length;
   const pagesYear = (logs || []).reduce((a, l) => a + l.pages, 0);
   const rated = (books || []).filter((b) => b.rating).map((b) => +b.rating);
@@ -55,11 +62,12 @@ export default function Livros() {
         </>
       ) : (
         <>
-          {books && list.length === 0 && <Empty icon="book">Nenhum livro aqui ainda.</Empty>}
+          <Filter f={f} onChange={setF} placeholder="Título, autor ou resenha"><select value={min} onChange={(e) => setMin(+e.target.value)} aria-label="Avaliação"><option value={0}>Qualquer nota</option>{[5, 4, 3].map((n) => <option key={n} value={n}>{n === 5 ? '5 estrelas' : `${n} estrelas ou mais`}</option>)}</select><select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Ordem"><option value="recentes">Mais recentes</option><option value="nota">Melhor nota</option><option value="titulo">Título</option></select></Filter>
+          {books && list.length === 0 && <Empty icon="book">Nenhum livro aqui.</Empty>}
           <div className="grid-covers">
             {list.map((b) => (
               <Link key={b.id} href={`/livros/${b.id}`} className="book">
-                <div className="tile-badge"><Cover path={b.cover_path} title={b.title} />{b.favorite && <span className="fav"><Icon name="heart" size={16} fill /></span>}</div>
+                <div className="tile-badge"><Cover path={b.cover_path} title={b.title} /><button type="button" className={'fav' + (b.favorite ? '' : ' off')} aria-pressed={!!b.favorite} aria-label={`${b.favorite ? 'Tirar dos favoritos' : 'Favoritar'}: ${b.title}`} onClick={(e) => { e.preventDefault(); B.update(b.id, { favorite: !b.favorite }); }}><Icon name="heart" size={16} fill={b.favorite} /></button></div>
                 <b>{b.title}</b>
                 <span className="muted">{b.author || ' '}</span>
                 {b.status === 'lendo' && b.total_pages ? <Bar p={b.pages_read / b.total_pages} /> : null}
@@ -70,6 +78,7 @@ export default function Livros() {
         </>
       )}
 
+      <ReminderBox kind="leitura" />
       <BookForm open={add} onClose={() => setAdd(false)} cols={cols || []} onSave={(v) => B.insert(v)} defaultStatus={STATUS.some((s) => s[0] === tab) ? tab : 'lendo'} />
       <CollectionSheet value={colOpen === 'new' ? 'new' : (cols || []).find((c) => c.id === colOpen) || null} onClose={() => setColOpen(null)} C={C} books={books || []} />
     </div>
@@ -77,18 +86,19 @@ export default function Livros() {
 }
 
 function BookForm({ open, onClose, cols, onSave, defaultStatus }) {
-  const blank = { title: '', author: '', total_pages: '', status: '', collection_id: '', cover_path: null };
+  const blank = { title: '', author: '', total_pages: '', status: '', collection_id: '', cover_path: null, tags: [], year: null, synopsis: null, source_ref: null };
   const [f, setF] = useState(blank);
   const submit = (e) => {
     e.preventDefault(); if (!f.title.trim()) return;
     const status = f.status || defaultStatus;
-    onSave({ title: f.title.trim(), author: f.author.trim() || null, total_pages: +f.total_pages || null, status, collection_id: f.collection_id || null, cover_path: f.cover_path,
+    onSave({ title: f.title.trim(), author: f.author.trim() || null, total_pages: +f.total_pages || null, status, collection_id: f.collection_id || null, cover_path: f.cover_path, tags: f.tags, year: f.year, synopsis: f.synopsis, source_ref: f.source_ref,
       started: status === 'lendo' ? today() : null, finished: status === 'lido' ? today() : null, pages_read: status === 'lido' ? +f.total_pages || 0 : 0 });
     setF(blank); onClose();
   };
   return (
     <Sheet open={open} onClose={onClose} title="Novo livro">
       <form onSubmit={submit}>
+        <CatalogSearch type="livro" onPick={(x) => setF((o) => ({ ...o, title: x.title, author: x.author || '', total_pages: x.total_pages || '', cover_path: x.cover, year: x.year, synopsis: x.synopsis, source_ref: x.ref }))} />
         <div className="row nowrap" style={{ alignItems: 'flex-start' }}>
           <div style={{ width: 96, flex: 'none' }}><Cover path={f.cover_path} title={f.title || 'Capa'} /></div>
           <div style={{ flex: 1 }}>
@@ -104,6 +114,7 @@ function BookForm({ open, onClose, cols, onSave, defaultStatus }) {
           <div style={{ flex: 1 }}><label className="lbl" htmlFor="bs">Situação</label><select id="bs" value={f.status || defaultStatus} onChange={(e) => setF({ ...f, status: e.target.value })}>{STATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
         </div>
         {cols.length > 0 && <><label className="lbl" htmlFor="bc">Coleção / série</label><select id="bc" value={f.collection_id} onChange={(e) => setF({ ...f, collection_id: e.target.value })}><option value="">Nenhuma</option>{cols.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></>}
+        <TagPicker value={f.tags} onChange={(tags) => setF({ ...f, tags })} />
         <button className="btn full">Adicionar à estante</button>
       </form>
     </Sheet>

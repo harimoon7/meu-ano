@@ -11,7 +11,7 @@ import { AutoText, CharAvatar, ConfirmButton, Cover, Empty, Icon, Img, Lightbox,
 const PIN_TABLE = { book: 'books', media: 'media', character: 'media_characters', goal: 'goals', post: 'posts' };
 
 export default function Perfil() {
-  const { profile, updateProfile, isPinned, togglePin, toast, personalize } = useApp();
+  const { profile, updateProfile, isPinned, togglePin, personalize, signOut } = useApp();
   const [posts, P] = useRows('posts', { order: 'created_at' });
   const [mimgs] = useRows('media_images', { order: 'created_at' });
   const [books] = useRows('books', { select: 'id,status', order: null });
@@ -20,7 +20,6 @@ export default function Perfil() {
   const [tab, setTab] = useState('posts');
   const [edit, setEdit] = useState(false);
   const [view, setView] = useState(null);
-  const [widget, setWidget] = useState(false);
 
   const gallery = useMemo(() => [
     ...(posts || []).flatMap((p) => (p.images || []).map((path) => ({ path, at: p.created_at }))),
@@ -90,16 +89,16 @@ export default function Perfil() {
         </section>
       )}
 
+      <section className="card soft"><div className="row between"><div><h3>Conta e senha</h3><p className="muted small">Trocar senha, cópia dos dados e sair.</p></div><Link className="btn sm" href="/conta">Abrir</Link></div></section>
       <section className="card soft">
         <div className="row between">
-          <div><h3>Widget do iPhone</h3><p className="muted small">Hábitos e tarefas de hoje na tela inicial.</p></div>
-          <button className="btn sm" onClick={() => setWidget(true)}>Configurar</button>
+          <div><h3>Widget do iPhone</h3><p className="muted small">Escolha conteúdo, cores e letra.</p></div>
+          <Link className="btn sm" href="/widget">Montar widget</Link>
         </div>
       </section>
-      <button className="btn ghost" style={{ alignSelf: 'center' }} onClick={() => supabase.auth.signOut()}><Icon name="logout" size={18} /> Sair da conta</button>
+      <button className="btn ghost" style={{ alignSelf: 'center' }} onClick={signOut}><Icon name="logout" size={18} /> Sair da conta</button>
 
       <EditProfile open={edit} onClose={() => setEdit(false)} profile={profile} updateProfile={updateProfile} />
-      <WidgetSetup open={widget} onClose={() => setWidget(false)} profile={profile} updateProfile={updateProfile} toast={toast} />
       <Lightbox path={view} onClose={() => setView(null)} />
     </div>
   );
@@ -196,27 +195,3 @@ function EditProfile({ open, onClose, profile, updateProfile }) {
   );
 }
 
-function WidgetSetup({ open, onClose, profile, updateProfile, toast }) {
-  const [origin, setOrigin] = useState('');
-  useEffect(() => setOrigin(window.location.origin), []);
-  const url = `${origin}/api/widget?token=${profile.widget_token || ''}`;
-  const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast('Copiado!'); } catch { toast('Não consegui copiar. Selecione e copie manualmente.'); } };
-  const regen = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); updateProfile({ widget_token: [...a].map((b) => b.toString(16).padStart(2, '0')).join('') }); toast('Novo endereço criado. Atualize no Scriptable.'); };
-  return (
-    <Sheet open={open} onClose={onClose} title="Widget do iPhone">
-      <ol style={{ paddingLeft: 20, margin: 0, display: 'grid', gap: 8 }}>
-        <li>Instale o app gratuito <b>Scriptable</b> na App Store.</li>
-        <li>No Scriptable, toque em <b>+</b>, cole o script <code>MeuAnoWidget.js</code> (está na pasta <code>scriptable</code> do projeto) e troque o endereço na primeira linha pelo seu, abaixo.</li>
-        <li>Na tela inicial, segure num espaço vazio, toque em <b>Editar → Adicionar widget</b>, escolha <b>Scriptable</b> e o tamanho.</li>
-        <li>Segure o widget, toque em <b>Editar widget</b> e escolha o script <b>Meu Ano</b>.</li>
-      </ol>
-      <label className="lbl" htmlFor="wu">Seu endereço do widget</label>
-      <input id="wu" readOnly value={url} onFocus={(e) => e.target.select()} />
-      <div className="row" style={{ marginTop: 10 }}>
-        <button className="btn" onClick={() => copy(url)}>Copiar endereço</button>
-        <ConfirmButton onConfirm={regen}>Gerar novo endereço</ConfirmButton>
-      </div>
-      <p className="muted small" style={{ marginTop: 12 }}>Esse endereço mostra só os hábitos, tarefas, humor e estudo de hoje. Não compartilhe; se vazar, gere um novo.</p>
-    </Sheet>
-  );
-}

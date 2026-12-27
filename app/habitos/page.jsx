@@ -1,7 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { useDayData } from '@/lib/dayData';
-import { addDays, daysInMonth, MES, parse, today } from '@/lib/dates';
+import { addDays, DOW, daysInMonth, longDate, shortDate, weekStart, MES, parse, today } from '@/lib/dates';
+import { ReminderBox } from '@/components/Reminders';
+import { isWaterHabit } from '@/lib/health';
 import { ConfirmButton, Empty, Icon, PageHead, Sheet } from '@/components/ui';
 import { AREA_META, areaMeta } from '@/lib/constants';
 
@@ -10,20 +12,31 @@ export default function Habitos() {
   const D = useDayData(addDays(t, -400), t, { todos: false });
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState(null);
+  const [ws, setWs] = useState(weekStart(t));
+  const [area, setArea] = useState('');
   const ym = t.slice(0, 7), nDays = +t.slice(8);
   const start = addDays(t, -((parse(t).getDay() + 6) % 7) - 77);
 
   const streak = (h) => { let k = t; if (D.hv(h, k) < 1) k = addDays(k, -1); let n = 0; while (D.hv(h, k) >= 1 && n < 400) { n++; k = addDays(k, -1); } return n; };
   const best = (h) => { let b = 0, c = 0; for (let k = addDays(t, -400); k <= t; k = addDays(k, 1)) { c = D.hv(h, k) >= 1 ? c + 1 : 0; b = Math.max(b, c); } return b; };
 
+  const areas = [...new Set(D.habits.map((h) => h.area).filter(Boolean))], shown = D.habits.filter((h) => !area || h.area === area);
   return (
-    <div>
-      <PageHead title="Hábitos" sub="Últimas 12 semanas · cada quadradinho é um dia">
+    <div className="stack">
+      <PageHead title="Hábitos" sub="Marque a semana e acompanhe a constância">
         <button className="btn" onClick={() => { setEdit(null); setOpen(true); }}><Icon name="plus" size={18} /> Novo hábito</button>
       </PageHead>
-      {D.loading ? <p className="muted">Carregando…</p> : D.habits.length === 0 ? <Empty icon="leaf">Crie seu primeiro hábito.</Empty> : (
+      {D.loading ? <p className="muted">Carregando…</p> : D.habits.length === 0 ? <Empty icon="leaf">Crie seu primeiro hábito.</Empty> : (<>
+        {areas.length > 0 && <div className="chips"><button className={'chip' + (area ? '' : ' pink')} onClick={() => setArea('')}>Todas as áreas</button>{areas.map((a) => <button key={a} className={'chip tag' + (area === a ? ' on' : '')} style={{ '--tc': areaMeta(a).color }} aria-pressed={area === a} onClick={() => setArea(area === a ? '' : a)}><i className="dot" />{a}</button>)}</div>}
+        <section className="card pweek">
+          <div className="calh"><button className="icon-btn" onClick={() => setWs(addDays(ws, -7))} aria-label="Semana anterior"><Icon name="left" /></button><h2 style={{ fontSize: 'calc(18px * var(--fs, 1))', textTransform: 'none' }}>{ws === weekStart(t) ? 'Esta semana' : `${shortDate(ws)} a ${shortDate(addDays(ws, 6))}`}</h2><button className="icon-btn" disabled={ws >= weekStart(t)} onClick={() => setWs(addDays(ws, 7))} aria-label="Próxima semana"><Icon name="right" /></button></div>
+          <div className="pgrid head hb"><span />{Array.from({ length: 7 }, (_, i) => addDays(ws, i)).map((k) => <span key={k} className={k === t ? 'tod' : ''}><small>{DOW[parse(k).getDay()]}</small>{+k.slice(8)}</span>)}</div>
+          {shown.map((h) => <div key={h.id} className="pgrid hb" style={{ '--tc': areaMeta(h.area).color }}><span className="pl"><em>{h.name}</em></span>{Array.from({ length: 7 }, (_, i) => addDays(ws, i)).map((k) => { const v = D.value(h, k), p = D.hv(h, k), water = isWaterHabit(h); return <button key={k} disabled={k > t || water} className={p ? 'on' : ''} style={p ? { '--s': 18 + p * 42 + '%' } : undefined} aria-pressed={p >= 1} aria-label={`${h.name}, ${longDate(k)}: ${p >= 1 ? 'feito' : v ? `${v} ${h.unit || ''}` : 'não feito'}`} onClick={() => D.setValue(h, k, p >= 1 ? 0 : +h.target || 1)}>{p >= 1 ? <Icon name="check" size={16} /> : v || ''}</button>; })}</div>)}
+          <p className="muted small" style={{ marginTop: 10 }}>Toque para marcar ou desmarcar. A água é marcada pela tela Água.</p>
+        </section>
+        <h2 style={{ fontSize: 'calc(20px * var(--fs, 1))' }}>Últimas 12 semanas</h2>
         <div className="grid-cards">
-          {D.habits.map((h) => {
+          {shown.map((h) => {
             let s = 0; for (let d = 1; d <= nDays; d++) s += D.hv(h, `${ym}-${String(d).padStart(2, '0')}`);
             return (
               <section key={h.id} className="card">
@@ -44,9 +57,10 @@ export default function Habitos() {
             );
           })}
         </div>
-      )}
+      </>)}
+      <ReminderBox kind="habitos" />
       <HabitForm open={open} onClose={() => setOpen(false)} habit={edit} D={D} />
-      <p className="muted small" style={{ marginTop: 18 }}>Para marcar os hábitos do dia, use a tela Hoje ou o widget.</p>
+      <p className="muted small" style={{ marginTop: 18 }}>Você também marca os hábitos na tela Hoje.</p>
     </div>
   );
 }

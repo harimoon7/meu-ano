@@ -2,7 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDayData } from '@/lib/dayData';
 import { useLocal } from '@/lib/hooks';
-import { addDays, addMonth, avg, daysInMonth, DOW, fmt, longDate, MESC, monthEnd, pad, parse, today, ymLabel } from '@/lib/dates';
+import { dayParam, addDays, addMonth, avg, daysInMonth, DOW, fmt, longDate, MESC, monthEnd, pad, parse, today, ymLabel } from '@/lib/dates';
+import { WELL, wellAvg } from '@/lib/health';
+import { LineChart } from '@/components/charts';
+import { ReminderBox } from '@/components/Reminders';
+import { TagPicker } from '@/components/Tags';
 import { AutoText, Face, Icon, MOODC, MOODS, PageHead, Seg } from '@/components/ui';
 
 const EMO_GOOD = ['Feliz', 'Grata', 'Calma', 'Animada', 'Confiante', 'Amada', 'Orgulhosa', 'Inspirada', 'Aliviada', 'Divertida'];
@@ -12,7 +16,7 @@ const ENERGY = ['', 'Esgotada', 'Baixa', 'Normal', 'Boa', 'Cheia'];
 
 export default function Humor() {
   const t = today();
-  const [sel, setSel] = useState(t);
+  const [sel, setSel] = useState(() => dayParam() || t);
   const [view, setView] = useLocal('humor-view', 'mes');
   const [cm, setCm] = useState(t.slice(0, 7));
   const y = cm.slice(0, 4);
@@ -24,10 +28,10 @@ export default function Humor() {
 
   return (
     <div className="stack">
-      <PageHead title="Humor" sub="Como você se sente, o que pesou e o que ajudou" />
+      <PageHead title="Humor e bem-estar" sub="Como você se sente, o que pesou e o que ajudou" />
       <div className="hoje2">
         <CheckIn sel={sel} setSel={setSel} D={D} />
-        <Insights D={D} cm={cm} rec={rec} />
+        <div className="stack"><Wellbeing sel={sel} D={D} /><Insights D={D} cm={cm} rec={rec} /></div>
       </div>
 
       <div className="row between">
@@ -57,6 +61,8 @@ export default function Humor() {
           </div>
         </div>
       )}
+      <WellTrend D={D} />
+      <ReminderBox kind="humor" />
       {view === 'ano' && <YearPixels y={y} D={D} onPick={(k) => { setSel(k); window.scrollTo({ top: 0, behavior: 'smooth' }); }} rec={rec} />}
     </div>
   );
@@ -70,7 +76,7 @@ function CheckIn({ sel, setSel, D }) {
     <section className="card checkin">
       <div className="calh" style={{ marginBottom: 6 }}>
         <button className="icon-btn sm" onClick={() => setSel(addDays(sel, -1))} aria-label="Dia anterior"><Icon name="left" size={18} /></button>
-        <h2 style={{ fontSize: 20 }}>{sel === today() ? 'Hoje' : longDate(sel)}</h2>
+        <h2 style={{ fontSize: 'calc(20px * var(--fs, 1))' }}>{sel === today() ? 'Hoje' : longDate(sel)}</h2>
         <button className="icon-btn sm" onClick={() => setSel(addDays(sel, 1))} disabled={sel >= today()} aria-label="Próximo dia"><Icon name="right" size={18} /></button>
       </div>
       <div className="moods big">
@@ -103,9 +109,25 @@ function CheckIn({ sel, setSel, D }) {
         <div style={{ flex: '0 0 120px' }}><label className="lbl" htmlFor="hs">Horas de sono</label><input id="hs" type="number" min="0" max="24" step="0.5" inputMode="decimal" key={'s' + sel} defaultValue={d.sleep_hours ?? ''} onBlur={(e) => save({ sleep_hours: e.target.value === '' ? null : +e.target.value })} /></div>
         <div style={{ flex: 1 }}><label className="lbl" htmlFor="hn">Em uma frase</label><AutoText key={'n' + sel} id="hn" value={d.note} placeholder="O que marcou o dia?" onSave={(note) => save({ note })} /></div>
       </div>
+      <TagPicker value={d.tags || []} onChange={(tags) => save({ tags })} />
       <p className="muted small" style={{ marginTop: 8 }}>Tudo é salvo na hora.</p>
     </section>
   );
+}
+
+/** Seis perguntas de 1 a 5 sobre o bem-estar psicológico do dia. */
+function Wellbeing({ sel, D }) {
+  const d = D.day(sel), w = d.wellbeing || {}, a = wellAvg(d);
+  return (
+    <section className="card"><div className="row between"><h2 style={{ fontSize: 'calc(20px * var(--fs, 1))' }}>Bem-estar psicológico</h2>{a && <span className="chip">{fmt(a)} de 5</span>}</div>
+      {WELL.map(([k, l, lo, hi]) => <div key={k} className="well"><b>{l}</b><div role="radiogroup" aria-label={l}>{[1, 2, 3, 4, 5].map((v) => <button key={v} role="radio" aria-checked={w[k] === v} aria-label={`${l}: ${v}`} className={w[k] === v ? 'on' : ''} onClick={() => { const n = { ...w }; if (n[k] === v) delete n[k]; else n[k] = v; D.saveDay(sel, { wellbeing: n }); }}>{v}</button>)}</div><small className="muted"><span>{lo}</span><span>{hi}</span></small></div>)}
+      <p className="muted small" style={{ marginTop: 12 }}>É um registro pessoal, não um diagnóstico. Se estiver difícil, você pode ligar para o CVV no 188, de graça, a qualquer hora.</p></section>
+  );
+}
+function WellTrend({ D }) {
+  const [k, setK] = useState('media');
+  const pts = D.days.filter((d) => d.day >= addDays(today(), -89) && d.day <= today()).map((d) => ({ day: d.day, v: k === 'media' ? wellAvg(d) : d.wellbeing?.[k] })).filter((p) => p.v).sort((a, b) => a.day.localeCompare(b.day));
+  return <section className="card"><div className="row between"><h3>Evolução do bem-estar</h3><select value={k} onChange={(e) => setK(e.target.value)} aria-label="Aspecto" style={{ width: 210 }}><option value="media">Média geral</option>{WELL.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>{pts.length ? <LineChart points={pts} label="Bem-estar" /> : <p className="muted small" style={{ marginTop: 10 }}>Responda às perguntas do dia para ver a linha dos últimos 90 dias.</p>}</section>;
 }
 
 function Insights({ D, cm, rec }) {
