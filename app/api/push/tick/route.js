@@ -3,7 +3,7 @@ import { admin, json, send } from '@/lib/server';
 import { dueSlot, dueTodo, localNow } from '@/lib/due';
 import { hairSchedule, HAIR } from '@/lib/hair';
 import { actOf } from '@/lib/acts';
-import { weekStart } from '@/lib/dates';
+import { addDays, MES, weekStart } from '@/lib/dates';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -56,6 +56,12 @@ export async function POST(req) {
   for (const p of ps || []) {
     const now = localNow(p.tz), mine = subs.filter((x) => x.user_id === p.id);
     // reserva o horário antes de enviar: duas chamadas juntas não mandam o mesmo aviso duas vezes
+    // dia 1, às 10h: a retrospectiva do mês (ou do ano) que acabou, se houve registro. A chave única evita repetir.
+    if (now.day.endsWith('-01') && now.min >= 600 && now.min < 606) try {
+      const end = addDays(now.day, -1), yr = now.day.endsWith('-01-01'), k = yr ? end.slice(0, 4) : end.slice(0, 7), from = k.padEnd(10, '-01');
+      const has = (await Promise.all(['days', 'habit_logs', 'activities', 'water_logs'].map((t) => db.from(t).select('id').eq('user_id', p.id).gte('day', from).lte('day', end).limit(1)))).some((r) => r.data?.length);
+      if (has && !(await db.from('app_secrets').insert({ key: `retro:${p.id}:${k}`, value: '1' })).error) sent += await send(db, mine, { title: yr ? `Sua retrospectiva de ${k}` : `Seu mês de ${MES[+k.slice(5) - 1]}`, body: 'Ficou pronta. Toque para ver como foi.', url: `/retrospectiva?p=${k}`, tag: 'retro' });
+    } catch (e) { console.error('retrospectiva:', e.message); }
     const claim = async (t, id, slot) => !!(await db.from(t).update({ last_slot: slot }).eq('id', id).lt('last_slot', slot).select('id')).data?.length;
     for (const r of (rs || []).filter((x) => x.user_id === p.id)) {
       const slot = dueSlot(r, now);

@@ -10,7 +10,7 @@ import { Icon, Img } from './ui';
 import Onboarding from './Onboarding';
 
 export const NAV_GROUPS = [
-  ['Meu dia', [['/', 'Hoje', 'sun'], ['/planner', 'Planner', 'cal'], ['/tarefas', 'Tarefas', 'check'], ['/habitos', 'Hábitos', 'leaf'], ['/humor', 'Humor e bem-estar', 'smile'], ['/diario', 'Diário', 'pen']]],
+  ['Meu dia', [['/', 'Hoje', 'sun'], ['/planner', 'Planner', 'cal'], ['/retrospectiva', 'Retrospectiva', 'sparkle'], ['/tarefas', 'Tarefas', 'check'], ['/habitos', 'Hábitos', 'leaf'], ['/humor', 'Humor e bem-estar', 'smile'], ['/diario', 'Diário', 'pen']]],
   ['Corpo e cuidado', [['/treino', 'Metas de atividade', 'dumbbell'], ['/agua', 'Água', 'drop'], ['/alimentacao', 'Alimentação', 'food'], ['/corpo', 'Peso e medidas', 'scale'], ['/cabelo', 'Cronograma capilar', 'hair']]],
   ['Objetivos', [['/metas', 'Metas do ano', 'target'], ['/desejos', 'Lista de desejos', 'heart'], ['/vida', 'Áreas da vida', 'wheel'], ['/estudos', 'Estudos', 'cap']]],
   ['Cultura', [['/livros', 'Livros', 'book'], ['/telas', 'Filmes e séries', 'film']]],

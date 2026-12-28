@@ -8,6 +8,7 @@ import { AutoText, Bar, Empty, Face, Icon, MOODC, MOODS, Ring } from '@/componen
 import { NAV_DAY } from '@/components/Shell';
 import { areaMeta } from '@/lib/constants';
 import { toggleTodo } from '@/lib/todos';
+import { invite, MOMENT } from '@/lib/retro';
 import { actOf, foodOf, HAIR, hairSchedule, isGymHabit, isWaterHabit, liters, syncHabit, useWater } from '@/lib/health';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
@@ -25,6 +26,7 @@ export default function Hoje() {
   const pick = (k) => { setSel(k); setCm(k.slice(0, 7)); };
   const dd = D.day(sel);
   const ws = weekStart(sel);
+  const inv = invite(today()), kept = (dd.tags || []).includes(MOMENT);
 
   return (
     <div className="stack">
@@ -42,6 +44,8 @@ export default function Hoje() {
           })}
         </div>
       </section>
+
+      {inv && <Link href={`/retrospectiva?p=${inv}`} className="card soft rinv"><Icon name="sparkle" /><span><b>Sua retrospectiva de {inv.length === 4 ? inv : ymLabel(inv).split(' ')[0]}</b><small>Veja como foi, área por área</small></span><Icon name="right" size={18} /></Link>}
 
       <nav className="quick" aria-label="Atalhos">
         {NAV_DAY.map(([h, l, i]) => <Link key={h} href={h}><Icon name={i} size={24} />{l}</Link>)}
@@ -67,6 +71,7 @@ export default function Hoje() {
               ))}
             </div>
             <div style={{ marginTop: 12 }}><AutoText key={sel} value={dd.note} placeholder="Uma frase sobre o dia" onSave={(note) => D.saveDay(sel, { note })} /></div>
+            {sel <= today() && !D.loading && <button className={'btn ghost full keep' + (kept ? ' on' : '')} aria-pressed={kept} onClick={() => D.saveDay(sel, { tags: kept ? dd.tags.filter((x) => x !== MOMENT) : [...(dd.tags || []), MOMENT] })}><Icon name="star" size={18} fill={kept} /> {kept ? 'Guardado para a retrospectiva' : 'Guardar este dia'}</button>}
           </section>
 
           <Todos sel={sel} D={D} />
