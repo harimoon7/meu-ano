@@ -39,7 +39,7 @@ function Editor({ profile, updateProfile, toast }) {
         <Seg value={size} onChange={setSize} options={[['small', 'Pequeno'], ['medium', 'Médio'], ['large', 'Grande']]} />
         {data?.error ? <p className="form-msg">{data.error}</p> : data?.cal && <Preview d={data} c={c} size={size} draw={draw} />}
         {size === 'medium' && <Seg value={c.medium} onChange={(medium) => set({ medium })} options={[['mes', 'Mês e agenda'], ['semana', 'Semana com ícones']]} />}
-        <p className="muted small">Prévia com os seus dados de hoje. No iPhone, os ícones são os da Apple, um pouco diferentes destes.</p>
+        <p className="muted small">Prévia com os seus dados de hoje. No iPhone, as letras podem variar um pouco.</p>
       </section>
       <div className="grid2">
         <section className="card"><h3>Ícones no calendário</h3><p className="muted small">Cada dia mostra até 3, nesta ordem. Na visão de semana, até 4.</p><div className="chips" style={{ marginTop: 10 }}>{Object.entries(CAL).map(([k, [l, color]]) => { const on = c.cal.includes(k); return <button key={k} className={'chip tag' + (on ? ' on' : '')} style={{ '--tc': color }} aria-pressed={on} onClick={() => flip(k)}><i className="dot" />{l}</button>; })}</div>
@@ -57,7 +57,7 @@ function Editor({ profile, updateProfile, toast }) {
           <li>Copie o seu código. Ele já vem pronto, com o seu endereço.<div className="row" style={{ marginTop: 8 }}><button className="btn" disabled={!full} onClick={copy}>Copiar meu código</button><button className="link-btn" onClick={() => setCode(!code)}>{code ? 'Esconder código' : 'Ver código'}</button></div>{code && <textarea readOnly rows={6} value={full} aria-label="Código do widget" onFocus={(e) => e.target.select()} style={{ marginTop: 8, fontFamily: 'monospace' }} />}</li>
           <li>No Scriptable, toque em <b>+</b>, cole e dê o nome <b>Meu Ano</b>. Se já tinha o antigo, abra ele, apague tudo e cole o novo.</li><li>Na Tela de Início, segure um espaço vazio, toque em <b>Editar</b> e <b>Adicionar Widget</b>, escolha <b>Scriptable</b> e o tamanho.</li><li>Segure o widget, toque em <b>Editar Widget</b> e, em <b>Script</b>, escolha <b>Meu Ano</b>.</li></ol>
         <details><summary>Ter mais de um widget</summary><p style={{ marginTop: 8 }}>Em <b>Editar Widget</b>, escreva no campo <b>Parameter</b> um destes nomes e aquele widget mostra só esse assunto: <code>semana</code>, {WITEMS.map(([k], i) => <span key={k}>{i ? ', ' : ''}<code>{k}</code></span>)}.</p></details>
-        <p className="muted small" style={{ marginTop: 12 }}>O iPhone decide quando atualizar, em geral a cada 15 minutos ou mais. Tocar em um dia abre o planner daquele dia, e tocar em um anel abre aquela área, sempre no navegador.</p>
+        <p className="muted small" style={{ marginTop: 12 }}>O iPhone decide quando atualizar, em geral a cada 15 minutos ou mais. Tocar no mês abre o planner, tocar em um dia da semana abre aquele dia e tocar em um anel abre aquela área, sempre no navegador.</p>
         <p className="muted small">O código dá acesso ao resumo do seu dia, então não compartilhe. <ConfirmButton onConfirm={regen}>Desligar e criar outro código</ConfirmButton></p></section>
     </div>
   );

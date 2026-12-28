@@ -23,12 +23,12 @@ async function design() {
   if (!fm.fileExists(CODE)) throw new Error("Abra uma vez com internet para baixar o desenho.");
   return importModule(CODE);
 }
-const env = { ListWidget, Color, Font, Size, Rect, DrawContext, SFSymbol, LinearGradient, Point };
+const env = { ListWidget, Color, Font, Size, Rect, DrawContext, SFSymbol, LinearGradient, Point, Path };
 const only = String(args.widgetParameter || "").trim().toLowerCase(), s = Device.screenSize();
 let w;
 try {
-  const [d, draw] = [await data(), await design()];
+  const [d, draw] = await Promise.all([data(), design()]);
   w = draw(env, d, { family: config.widgetFamily || "large", only, app: APP, screen: Math.min(s.width, s.height), screenH: Math.max(s.width, s.height) });
-} catch (e) { w = new ListWidget(); w.addText("Meu Ano: " + e.message); }
+} catch (e) { w = new ListWidget(); w.backgroundColor = new Color("#ffffff"); w.addText("Meu Ano: " + e.message).textColor = new Color("#4a2a3f"); }
 if (config.runsInWidget) Script.setWidget(w); else await w.presentLarge();
 Script.complete();
