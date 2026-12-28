@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLocal } from '@/lib/hooks';
 import { addDays, addMonth, DOW, longDate, monthEnd, parse, shortDate, today, weekStart, ymLabel } from '@/lib/dates';
@@ -12,7 +12,8 @@ import { Empty, Face, Icon, PageHead, Seg } from '@/components/ui';
 const IDS = Object.keys(AREAS);
 export default function Planner() {
   const [view, setView] = useLocal('planner-view', 'dia');
-  const [day, setDay] = useState(today());
+  useEffect(() => { if (/[?&]dia=/.test(window.location.search)) setView('dia'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [day, setDay] = useState(() => { const d = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('dia'); return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : today(); });
   const [hide, setHide] = useLocal('planner-hide', []);
   const [f, setF] = useState({ q: '', tag: '' });
   const [form, setForm] = useState(null);

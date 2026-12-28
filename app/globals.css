@@ -623,3 +623,5 @@ input, textarea, select { font-size: max(16px, calc(16px * var(--fs, 1))); }
 .btn { white-space: normal; height: auto; line-height: 1.25; padding-block: 8px; }
 .btn.sm { padding-block: 4px; }
 a.btn { text-decoration: none; }
+
+.wprev { box-sizing: border-box; padding: 0; max-width: none; } .wprev.medium, .wprev.large { width: 338px; transform-origin: top; } @media (max-width: 400px) { .wstage { padding-inline: 8px; } .wprev.medium, .wprev.large { zoom: .94; } }
